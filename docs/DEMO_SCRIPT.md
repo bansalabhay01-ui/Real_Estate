@@ -11,6 +11,9 @@ A 3-minute run sheet for two people: one **speaks** and one **drives** the lapto
    - Windows PowerShell: `$env:DATABASE_URL="sqlite:///./demo_day.db"; $env:DASHBOARD_PASSCODE="your-own-passcode"; .venv\Scripts\python -m uvicorn app.main:app`
    - Mac or Linux: `DATABASE_URL=sqlite:///./demo_day.db DASHBOARD_PASSCODE=your-own-passcode .venv/bin/python -m uvicorn app.main:app`
    - Without `DASHBOARD_PASSCODE` (there or in `backend/.env`) the backend prints a temporary passcode when it starts.
+   - If nobody has tested your LLM key yet, also set `LLM_PROVIDER` to `none` in the same way (`$env:LLM_PROVIDER="none";`). The assistant then
+     answers from templates at once. `/health` shows which one is in use.
+   - It takes about 15 seconds until http://localhost:8000/health answers. Start the site (`npm run dev`) after that.
 3. **Open two browser windows.**
    - Window A, a **private** window at http://localhost:5173, the LeadOps front page. This is the buyer.
    - Window B, a normal window at http://localhost:5173/dashboard. This is the sales team. **Sign in now**, before anyone is watching.
