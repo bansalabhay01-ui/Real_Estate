@@ -15,7 +15,7 @@ A session is one run of Claude Code. Save sessions without being asked:
 - `PROMPTS.md` is filled automatically by a hook (`.claude/hooks/log-prompt.mjs`). Never edit or reformat it; it is committed with each save.
 
 ## Stack
-- **Frontend:** React (Vite) + Tailwind + shadcn/ui + Recharts. One app: the LeadOps front page at `/`, the demo property site at `/demo` (homes at `/property/:id`), the sales dashboard at `/dashboard`.
+- **Frontend:** React (Vite) + Tailwind + shadcn/ui + Recharts. One app: the LeadOps front page at `/`, the demo property site at `/demo` (homes at `/property/:id`), the sales dashboard at `/dashboard` (homes at `/dashboard/homes`, analytics at `/dashboard/analytics`).
 - **SDK:** plain-JS `sdk/leadops.js`, served by the backend at `/sdk/leadops.js`.
 - **Backend:** FastAPI + SQLAlchemy + WebSockets. SQLite in development; Postgres (Neon/Supabase) in production through `DATABASE_URL`.
 - **GenAI:** LangChain/LangGraph agent; RAG over the listings, plus ChromaDB for brochures later.
@@ -41,8 +41,8 @@ Windows paths shown; on Mac/Linux use `.venv/bin/python`.
 - Simulator, from the repo root: `python ml/simulator.py` (writes `ml/data/sessions.jsonl`); add `--send http://localhost:8000` to post to a running backend
 - First-time setup: `python -m venv .venv` and `.venv\Scripts\python -m pip install -r requirements.txt` in `backend/`; `npm install` in `frontend/`
 
-When checking the app, run the backend with `LLM_PROVIDER=none` and a throwaway `DATABASE_URL`, so the user's
-LLM key isn't spent and their local database stays clean.
+When checking the app, run the backend with `LLM_PROVIDER=none`, a throwaway `DATABASE_URL` and a `DASHBOARD_PASSCODE` of your own, so
+the user's LLM key isn't spent, their local database stays clean and you can sign in to the dashboard.
 
 ## Rules
 - Secrets live in `backend/.env`, which git ignores. Never read, print or commit it. Put new settings in `backend/.env.example` and ask the user to copy them across.
@@ -50,6 +50,7 @@ LLM key isn't spent and their local database stays clean.
 - The demo must never break: if there's no API key or an LLM call fails, fall back to template answers.
 - The shared contracts in `docs/CONTRACTS.md` (event JSON, lead JSON, API routes, WebSocket messages) are agreed by all three members. Don't change them without asking.
 - Mask phone numbers and emails before any text reaches an LLM (DPDP Act 2023).
+- The dashboard is always locked: every new route is behind `DASHBOARD_ONLY` unless visitors need it (`backend/tests/test_security.py` checks this).
 - Teammates may use Windows, Mac or Linux, so keep scripts cross-platform (Python or Node, not PowerShell-only or bash-only).
 
 ## Team

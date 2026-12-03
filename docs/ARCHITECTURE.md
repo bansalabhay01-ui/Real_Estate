@@ -38,8 +38,9 @@ flowchart LR
 | Part | Where | Job |
 |---|---|---|
 | Tracking script | `sdk/leadops.js` | Collects behaviour after consent and sends it in batches |
-| Front page, demo site, dashboard, analytics | `frontend/` | What judges, buyers and the sales team see: the LeadOps front page at `/`, the property site at `/demo` |
+| Front page, demo site, dashboard, homes, analytics | `frontend/` | What judges, buyers and the sales team see: the LeadOps front page at `/`, the property site at `/demo`, the dashboard at `/dashboard` |
 | API | `backend/app/api/` | One module for each group of routes |
+| Who may use the dashboard | `backend/app/auth.py`, `security.py` | The passcode, sessions, the limit on wrong passcodes, request sizes, response headers |
 | Scoring engine | `backend/app/scoring/` | Decides each visitor's label and explains it |
 | Assistant and other AI | `backend/app/ai/` | Chat, buyer details, visitor type, lead briefs, follow-ups |
 | Training and measurement | `ml/` | Simulator, real Playwright bots, training, `evaluate.py` |
@@ -118,7 +119,7 @@ flowchart LR
     L --> Done([Answer])
 ```
 
-- **Grounded answers.** Replies are written from search results only: the 18 fictional listings and their brochures. Brochure
+- **Grounded answers.** Replies are written from search results only: the homes on the site and their brochures. Brochure
   search uses BM25 keyword ranking, which is small enough for the free hosting plan.
 - **Languages.** English, Hinglish, Hindi and Marathi.
 - **One LLM wrapper.** Every call goes through `ai/llm_client.py`, so changing the key changes the provider.
@@ -133,7 +134,7 @@ come from templates in the visitor's language, and every outcome is saved so the
 
 ## Data
 
-Nine tables, defined in `backend/app/models.py`:
+Ten tables, defined in `backend/app/models.py`:
 
 | Table | Holds |
 |---|---|
@@ -146,6 +147,30 @@ Nine tables, defined in `backend/app/models.py`:
 | `nudges` | Offers and what became of them |
 | `scores` | The history of label changes |
 | `feedback` | Sales verdicts |
+| `homes` | The homes on the site: 18 fictional ones to start with, then whatever the sales team adds |
+
+Homes are kept in memory too and read again after each change. A removed home keeps its row, so its ID is never given to another
+one and old enquiries still know its name.
+
+## Who can do what
+
+```mermaid
+flowchart LR
+    Person["Salesperson"] -- "passcode, once" --> Login["POST /auth/login<br/>5 wrong tries, then a 10-minute wait"]
+    Login -- "signed session, 12 hours" --> Tab["One browser tab"]
+    Tab -- "Authorization: Bearer" --> Routes["Dashboard routes<br/>read, add, change, delete"]
+    Tab -- "WebSocket subprotocol" --> Feed["Live feed"]
+    Visitor["Website visitor"] --> Open["Events, enquiries, chat,<br/>site visits, homes"]
+```
+
+- **Locked unless unlocked.** A missing passcode locks the dashboard; it never opens it. A test goes through every route the API has
+  and fails if one that isn't on the short list of public routes answers without a passcode.
+- **Sessions** are signed with a key made from the passcode (scrypt, HMAC-SHA256), so nothing is stored on the server and a new
+  passcode ends them all. The passcode and the session never appear in an address.
+- **What visitors can reach** never gives a name or number back, can't claim to come from the sales team, and can't touch another
+  visitor's session or enquiry.
+- **Hostile input.** Request bodies are limited to 256 KB. Odd numbers and broken text are cleaned or refused, so they can't stop
+  scoring (a bot without a label would be a bot that got away) or break a page.
 
 ## Privacy (DPDP Act 2023)
 
@@ -154,7 +179,8 @@ Nine tables, defined in `backend/app/models.py`:
 - **Names stay out.** Follow-ups are written with a `{name}` placeholder, and the first name is added afterwards.
 - **Retention.** After 180 days by default, a daily job deletes browsing data and removes personal details from old enquiries.
 - **Erasure.** `DELETE /visitors/{id}` removes a visitor and everything linked to them.
-- **A locked dashboard.** `DASHBOARD_PASSCODE` protects every route that shows personal data.
+- **A locked dashboard.** Every route that shows or changes personal data needs a session or the passcode.
+- **Erasure can't be blocked.** Rows are found through the visitor, their enquiries and their sessions.
 
 ## The learning loop
 
@@ -181,4 +207,7 @@ must run as a single process, because the WebSocket hub keeps its connections in
 - **The model trained on simulated traffic.** Real sessions are needed before any accuracy claim about real people.
 - **The phone check is mocked.** The code appears on screen and no SMS is sent.
 - **The listings and brochures are fictional.**
-- **One backend process.** Scaling out would need a shared message channel, such as Redis, for the live updates.
+- **One backend process.** Scaling out would need a shared message channel, such as Redis, for the live updates, and a shared
+  place for the homes in memory and the count of wrong passcodes.
+- **One shared passcode.** The team signs in with the same one, so a change isn't linked to a person.
+- **No flood limit on events and enquiries.** Labelling spam is the product, so it is let in on purpose; only chat is limited.

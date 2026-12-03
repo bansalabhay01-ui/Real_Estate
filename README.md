@@ -38,12 +38,12 @@ Measured by `ml/evaluate.py`. The details are in [docs/RESULTS.md](docs/RESULTS.
 
 | Folder | What it holds | Owner |
 |---|---|---|
-| `frontend/` | React: the LeadOps front page (`/`), the demo property site (`/demo`, `/property/:id`) and the sales dashboard (`/dashboard`) | A |
+| `frontend/` | React: the LeadOps front page (`/`), the demo property site (`/demo`, `/property/:id`) and the sales dashboard (`/dashboard`, `/dashboard/homes`, `/dashboard/analytics`) | A |
 | `sdk/` | `leadops.js`, the tracking script, and `demo.html`, a plain page that uses it | A |
 | `backend/app/` | FastAPI: events, listings, enquiries, chat, feedback, dashboard WebSocket | B |
 | `backend/app/ai/` | LLM wrapper, the LangGraph assistant, buyer-detail extraction, listing and brochure search | C |
 | `backend/app/scoring/` | the scoring engine: features, rules, the LightGBM model, labels and reasons | B |
-| `backend/data/` | `listings.json` (18 fictional homes in 5 cities), a fictional brochure for each, throwaway email domains, the trained model | everyone |
+| `backend/data/` | `listings.json` (the 18 fictional sample homes in 5 cities; the homes themselves live in the database), a fictional brochure for each, throwaway email domains, the trained model | everyone |
 | `ml/` | `simulator.py` (labelled bot / junk / genuine traffic), `bots/` (real Playwright bots), `train.py` (trains the model) and `evaluate.py` (measures it) | B |
 | `docs/CONTRACTS.md` | the shared JSON contracts; read it before changing an API | everyone |
 | `docs/ARCHITECTURE.md` | how the system fits together | everyone |
@@ -90,6 +90,8 @@ http://localhost:5173/dashboard for the sales dashboard.
 
 ## Try it
 
+0. The dashboard asks for a passcode. Use your `DASHBOARD_PASSCODE`; if you haven't set one, the backend prints a temporary
+   one in its terminal when it starts ("The dashboard's passcode for this run").
 1. Open the dashboard in one window and the demo property site (http://localhost:5173/demo) in another, then browse. You appear on the dashboard within
    seconds with a label and an intent score that climb as you use the EMI calculator, the floor plan and the
    assistant. Click your row for "Why this label" (the reasons, the human check's SHAP factors and the intent
@@ -113,6 +115,23 @@ http://localhost:5173/dashboard for the sales dashboard.
    Playwright bot attack the site. **Clear simulated visitors** gets the dashboard ready for the next rehearsal.
 8. Open **Analytics** (http://localhost:5173/dashboard/analytics) for the funnel from visitor to hot lead, the share of
    enquiries filtered out, the estimated sales hours saved and traffic per day.
+9. Change the records (below), then press **Lock** at the top right to close the dashboard in this browser.
+
+## Adding, changing and deleting records
+
+Whoever has the passcode can do all four on every record. Every change rescores the buyer and reaches the other open dashboards
+at once.
+
+| Record | Create | Read | Update | Delete |
+|---|---|---|---|---|
+| Enquiries | **Add an enquiry**: a walk-in, a phone call, a referral | the table, with search by name, number, email or home | the pencil, and the Status list in the table | the bin |
+| Site visits | **Add a site visit** for any buyer with a real number | the table | the pencil; Confirm, Mark done, Cancel, Reopen | the bin |
+| Visitors | tracking, or an added enquiry | the table and the visitor panel | **Edit buyer details** | **Delete this visitor's data** |
+| Sales verdicts | Genuine, Fake, Converted | the chips and the Verdict list | press another one | **Clear**, or **No verdict** |
+| Homes (http://localhost:5173/dashboard/homes) | **Add a home** | the table | the pencil | the bin: off the site |
+
+A new home is on the property site and in the assistant's answers as soon as it is saved. An enquiry added by hand is never
+taken for a bot, and the model never learns from it.
 
 ## Simulator
 
@@ -263,8 +282,12 @@ LeadOps.onNudge(function (offer) {
   visitors who never enquired disappear, and old enquiries lose their personal details.
 - **Erasure.** Visitors can press **Delete my data** on the privacy notice (`/privacy`), and the sales team can delete a
   visitor from the dashboard.
-- **Dashboard passcode.** The dashboard shows names and phone numbers. Set `DASHBOARD_PASSCODE` in `backend/.env` before
-  you deploy, and the dashboard will ask for it.
+- **Dashboard passcode.** The dashboard shows names and phone numbers and can change them, so it is always locked. Set
+  `DASHBOARD_PASSCODE` (at least 12 characters). Without it nobody can sign in on Render, and on a laptop the backend prints a
+  temporary passcode each time it starts. Signing in gives a session of 12 hours that lives in one browser tab; the passcode
+  itself is never kept, sent in an address or written to a log. Five wrong tries from one address mean a 10-minute wait for
+  new sign-ins; dashboards already open carry on. Changing the passcode ends every session.
+- **Contact details stay with the sales team.** Nothing the website can call gives a buyer's name or number back.
 - **The phone check (OTP) is mocked.** After an enquiry the form asks for a 6-digit code, but no SMS is sent: the code
   appears on screen, labelled as a demo. A real SMS provider can replace it later.
 
@@ -275,7 +298,7 @@ cd backend
 .venv\Scripts\python -m pytest        # Mac/Linux: .venv/bin/python -m pytest
 ```
 
-The tests use a temporary database and never call a real LLM. The Claude request shape is checked offline. To run them
+There are more than 400 tests, including one that fails if any dashboard route is left open. They use a temporary database and never call a real LLM. The Claude request shape is checked offline. To run them
 against Postgres, as production uses, set `TEST_DATABASE_URL` to an empty database.
 
 ## Deploy

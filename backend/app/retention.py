@@ -9,7 +9,7 @@ import logging
 from datetime import timedelta
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from .config import settings
@@ -25,11 +25,19 @@ ERASED_NAME, ERASED_PHONE = "Deleted", "deleted"
 
 
 def erase_visitors(db: Session, visitor_ids: list[str]) -> int:
-    """Delete these visitors and everything linked to them. Returns how many visitors were removed."""
+    """Delete these visitors and everything linked to them. Returns how many visitors were removed.
+
+    Rows are found by the visitor, and also by the visitor's enquiries and sessions: one row filed under somebody else but
+    pointing at an enquiry or a session that goes must not stop the whole erasure."""
     removed = 0
     for start in range(0, len(visitor_ids), _CHUNK):
         chunk = visitor_ids[start : start + _CHUNK]
-        for table in (Feedback, Score, SiteVisit, Nudge, ChatMessage, Event, Lead, VisitSession):
+        leads = select(Lead.id).where(Lead.visitor_id.in_(chunk))
+        sessions = select(VisitSession.id).where(VisitSession.visitor_id.in_(chunk))
+        for table in (Feedback, Score, SiteVisit):
+            db.execute(delete(table).where(or_(table.visitor_id.in_(chunk), table.lead_id.in_(leads))))
+        db.execute(delete(Event).where(or_(Event.visitor_id.in_(chunk), Event.session_id.in_(sessions))))
+        for table in (Nudge, ChatMessage, Lead, VisitSession):
             db.execute(delete(table).where(table.visitor_id.in_(chunk)))
         removed += db.execute(delete(Visitor).where(Visitor.id.in_(chunk))).rowcount
     db.commit()

@@ -24,6 +24,7 @@ Chat messages are saved in the file but only sent with --chat, because the backe
 
 import argparse
 import json
+import os
 import random
 import sys
 import time
@@ -589,7 +590,10 @@ def send(visitor: Visitor, api: str, *, include_chat: bool) -> None:
 
 
 def get_json(url: str):
-    with urllib.request.urlopen(url, timeout=15) as response:
+    """The report reads dashboard routes, which need the passcode: set DASHBOARD_PASSCODE to the backend's."""
+    passcode = os.environ.get("DASHBOARD_PASSCODE", "").strip()
+    request = urllib.request.Request(url, headers={"X-LeadOps-Passcode": passcode} if passcode else {})
+    with urllib.request.urlopen(request, timeout=15) as response:
         return json.loads(response.read())
 
 

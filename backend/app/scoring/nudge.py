@@ -18,6 +18,7 @@ from ..db import SessionLocal
 from ..listings import format_price, get_listing
 from ..models import ChatMessage, Nudge, Visitor, VisitSession
 from ..schemas import EventBatchIn, Listing, NudgeOut
+from ..tracking import own_session_id
 from ..utils import utcnow
 
 log = logging.getLogger("leadops.nudge")
@@ -152,17 +153,18 @@ def _next_offer(batch: EventBatchIn) -> NudgeOut | None:
         if visitor is None:
             db.commit()
             return None
+        session_id = own_session_id(db, visitor.id, batch.session_id)
         waiting = db.scalars(select(Nudge).where(Nudge.visitor_id == visitor.id, Nudge.status == "pending").order_by(Nudge.created_at)).first()
         if waiting is not None:  # a salesperson pressed "Send an offer now"
-            waiting.status, waiting.session_id, waiting.sent_at = "sent", batch.session_id, utcnow()
+            waiting.status, waiting.session_id, waiting.sent_at = "sent", session_id, utcnow()
             db.commit()
             return _to_out(waiting)
         path = next((event.path for event in reversed(batch.events) if event.path), visitor.last_path)
         home = _home_on(path)
-        if home is None or not _deserves_an_offer(db, visitor, batch.session_id):
+        if home is None or not _deserves_an_offer(db, visitor, session_id):
             db.commit()
             return None
-        row = _create(db, visitor, home, batch.session_id, "auto", "sent")
+        row = _create(db, visitor, home, session_id, "auto", "sent")
         db.commit()
         return _to_out(row)
 

@@ -323,9 +323,9 @@ def post_batch(client, visitor_id, session_id, events, context):
     return client.post("/events", content=json.dumps(batch), headers={"Content-Type": "text/plain"})
 
 
-def test_event_batches_are_scored_live(client):
+def test_event_batches_are_scored_live(client, live_feed):
     visitor_id, session_id = str(uuid.uuid4()), str(uuid.uuid4())
-    with client.websocket_connect("/ws/dashboard") as ws:
+    with live_feed() as ws:
         assert ws.receive_json()["type"] == "snapshot"
         post_batch(client, visitor_id, session_id, browsing(pages_open=3, dwell_ms=500, human=False), {"webdriver": True})
         update = ws.receive_json()
@@ -342,10 +342,10 @@ def test_event_batches_are_scored_live(client):
     assert client.get("/visitors", params={"label": "Nope"}).status_code == 422
 
 
-def test_enquiries_carry_their_label_and_checks(client):
+def test_enquiries_carry_their_label_and_checks(client, live_feed):
     visitor_id, session_id = str(uuid.uuid4()), str(uuid.uuid4())
     post_batch(client, visitor_id, session_id, browsing(pages_open=2), {"webdriver": False, "languages": 2})
-    with client.websocket_connect("/ws/dashboard") as ws:
+    with live_feed() as ws:
         assert ws.receive_json()["type"] == "snapshot"
         body = {"visitor_id": visitor_id, "session_id": session_id, "name": "test", "phone": "9999999999",
                 "email": "test@test.com", "form_fill_ms": 9000}

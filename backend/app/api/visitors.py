@@ -7,14 +7,26 @@ from fastapi.concurrency import run_in_threadpool
 
 from ..ai.brief import build_brief, build_followup
 from ..analytics import build_analytics
-from ..auth import DASHBOARD_ONLY, PASSCODE_HEADER, passcode_ok
-from ..db import SessionLocal
+from ..auth import DASHBOARD_ONLY, require_dashboard
 from ..models import Visitor
 from ..retention import erase_visitors
-from ..schemas import AccessOut, AnalyticsOut, BriefOut, ErasedOut, FollowUpIn, FollowUpOut, NudgeOut, RescoreOut, StatsOut, VisitorDetailOut, VisitorOut
-from ..scoring.engine import broadcast_snapshot, rescore_all
+from ..schemas import (
+    AccessOut,
+    AnalyticsOut,
+    BriefOut,
+    BuyerDetailsIn,
+    ErasedOut,
+    FollowUpIn,
+    FollowUpOut,
+    NudgeOut,
+    RescoreOut,
+    StatsOut,
+    VisitorDetailOut,
+    VisitorOut,
+)
+from ..scoring.engine import broadcast_snapshot, publish, rescore_all, score_safely
 from ..scoring.nudge import OfferRefused, queue_offer
-from ..tracking import dashboard_stats, list_visitors, visitor_detail
+from ..tracking import RecordProblem, change_buyer_details, clear_verdict, dashboard_stats, list_visitors, run_in_session, visitor_detail
 
 router = APIRouter(tags=["visitors"], dependencies=DASHBOARD_ONLY)
 erasure = APIRouter(tags=["privacy"])  # visitors can erase their own data, so this one has its own check
@@ -24,22 +36,20 @@ Label = Literal["Bot", "Junk", "Review", "Cold", "Warm", "Hot"]
 
 @router.get("/auth/check", response_model=AccessOut)
 def check_access() -> AccessOut:
-    """Lets the dashboard find out whether its passcode is right."""
+    """Lets the dashboard find out whether its session is still good."""
     return AccessOut()
 
 
 def _erase(visitor_id: str) -> bool:
-    with SessionLocal() as db:
-        return db.get(Visitor, visitor_id) is not None and erase_visitors(db, [visitor_id]) == 1
+    return run_in_session(lambda db: db.get(Visitor, visitor_id) is not None and erase_visitors(db, [visitor_id]) == 1)
 
 
 @erasure.delete("/visitors/{visitor_id}", response_model=ErasedOut)
 async def erase_visitor(visitor_id: str, request: Request) -> ErasedOut:
     """Delete a visitor and everything about them (DPDP Act 2023, the right to erasure). The sales team can do this from
     the dashboard, and visitors can do it for themselves by sending their own anonymous ID in X-LeadOps-Visitor."""
-    is_themselves = request.headers.get("x-leadops-visitor") == visitor_id
-    if not is_themselves and not passcode_ok(request.headers.get(PASSCODE_HEADER)):
-        raise HTTPException(status_code=401, detail="Enter the dashboard passcode")
+    if request.headers.get("x-leadops-visitor") != visitor_id:
+        require_dashboard(request)
     if not await run_in_threadpool(_erase, visitor_id):
         raise HTTPException(status_code=404, detail="Visitor not found")
     await broadcast_snapshot()
@@ -64,7 +74,7 @@ def get_analytics(
 @router.get("/visitors", response_model=list[VisitorOut])
 def get_visitors(
     limit: int = Query(50, ge=1, le=500),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=10_000_000),
     label: Label | None = Query(None, description="only visitors with this label"),
     sort: Literal["recent", "intent"] = Query("recent", description="recent: latest activity first; intent: highest first"),
 ) -> list[VisitorOut]:
@@ -78,6 +88,32 @@ def get_visitor(visitor_id: str) -> VisitorDetailOut:
     if detail is None:
         raise HTTPException(status_code=404, detail="Visitor not found")
     return detail
+
+
+@router.patch("/visitors/{visitor_id}", response_model=VisitorOut)
+async def edit_buyer_details(visitor_id: str, change: BuyerDetailsIn) -> VisitorOut:
+    """Correct or add what is known about a buyer: only the fields that are sent, null clears one. They are rescored at once."""
+    try:
+        found = await run_in_threadpool(change_buyer_details, visitor_id, change)
+    except RecordProblem as problem:
+        raise HTTPException(status_code=problem.status, detail=problem.detail) from None
+    return await _rescored(visitor_id, found)
+
+
+@router.delete("/visitors/{visitor_id}/verdict", response_model=VisitorOut)
+async def forget_verdict(visitor_id: str) -> VisitorOut:
+    """Take back the sales verdict: the scoring engine decides again, and training doesn't learn from it."""
+    return await _rescored(visitor_id, await run_in_threadpool(clear_verdict, visitor_id))
+
+
+async def _rescored(visitor_id: str, found: bool) -> VisitorOut:
+    update = await run_in_threadpool(score_safely, visitor_id) if found else None
+    detail = None if update or not found else await run_in_threadpool(visitor_detail, visitor_id)
+    visitor = update.visitor if update else detail.visitor if detail else None
+    if visitor is None:
+        raise HTTPException(status_code=404, detail="Visitor not found")
+    await publish(visitor, update)
+    return visitor
 
 
 @router.get("/visitors/{visitor_id}/brief", response_model=BriefOut)

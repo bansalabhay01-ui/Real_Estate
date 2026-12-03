@@ -20,7 +20,9 @@ settings as the steps below.
 | Backend | Render web service `leadops-api` (Singapore, free plan) | https://leadops-api-pudl.onrender.com |
 | Database | Neon project `leadops` (Singapore, Postgres 18) | its connection string is kept only in Render's settings |
 
-- The dashboard passcode is in Render: open `leadops-api`, then **Environment**, then `DASHBOARD_PASSCODE`.
+- The dashboard passcode is in Render: open `leadops-api`, then **Environment**, then `DASHBOARD_PASSCODE`. Never delete it or leave it
+  empty: the dashboard then stays locked for everyone. To change it, type a new one (at least 12 characters) and save; everyone
+  signs in again. `/health` says `"dashboard_passcode_set": true` when it is in place.
 - No LLM key is set, so the assistant answers from templates and nothing is billed. To use a real LLM, add one key in
   the same **Environment** tab (see "The LLM" in the README) and save; Render then redeploys the backend with it.
 
@@ -50,7 +52,8 @@ The backend creates its tables the first time it starts.
    key to use a real LLM (see "The LLM" in the README).
 4. Press **Apply** and wait for the build to finish, which takes a few minutes.
 5. Open `https://YOUR-API.onrender.com/health`. You should see `"status": "ok"`, and `"model"` should start with `lgbm-`.
-6. Under **Environment**, copy the generated `DASHBOARD_PASSCODE`. The sales team needs it to open the dashboard.
+6. Under **Environment**, copy the generated `DASHBOARD_PASSCODE`, or replace it with one of your own of at least 12 characters. The
+   sales team needs it to open the dashboard. In `/health`, `"dashboard_passcode_set"` should be `true`.
 
 If Render says Python 3.14.6 isn't available, set `PYTHON_VERSION` to the newest 3.14 version it offers.
 
@@ -60,7 +63,9 @@ If Render says Python 3.14.6 isn't available, set `PYTHON_VERSION` to the newest
 2. Choose **Add New**, then **Project**, and import the repository.
 3. Set **Root Directory** to `frontend`. Vercel then picks up `frontend/vercel.json`.
 4. Under **Environment Variables**, add `VITE_API_URL` with your Render address and no slash at the end.
-5. Press **Deploy**.
+5. If your Render address isn't `https://leadops-api-pudl.onrender.com`, put yours in the `Content-Security-Policy` in
+   `frontend/vercel.json` (three places, one of them starting with `wss://`). Browsers refuse to call any other address.
+6. Press **Deploy**.
 
 ## 4. Check that it works
 
@@ -69,7 +74,10 @@ Open your Vercel address and go through this list:
 - [ ] Your Vercel address opens the LeadOps front page, and **Try the live demo** opens the property site at `/demo`.
 - [ ] The privacy banner appears on the demo site. Press **Accept**.
 - [ ] Ask the assistant "What's the payment plan at Aranya Courtyard?" and get an answer from the brochure.
-- [ ] `/dashboard` asks for the passcode and opens with it. The status at the top right says **Live**.
+- [ ] `/dashboard`, `/dashboard/homes` and `/dashboard/analytics` ask for the passcode and show nothing else. A wrong one is refused.
+- [ ] The right passcode opens the dashboard. The status at the top right says **Live**. **Lock** closes it again.
+- [ ] **Add an enquiry** puts a row in the table. Edit it, then delete it.
+- [ ] **Homes**: add a home, see it at `/demo`, then remove it.
 - [ ] Your visit appears in the Visitors table within a few seconds.
 - [ ] **Simulate traffic** sorts the visitors and ends with a scoreboard. **Clear simulated visitors** removes them.
 - [ ] `/dashboard/analytics` shows the funnel.
@@ -84,6 +92,8 @@ bot, run the backend and the site on the presenter's laptop.
 - **Have a backup.** Keep the local setup from the README working on the presenting laptop, and keep the recorded demo video
   ready in case the venue's internet fails.
 - **Clear old rehearsals.** Press **Clear simulated visitors** before you go on stage.
+- **Sign in before you go on stage,** and keep that tab open. Five wrong passcodes from the venue's network (someone in the
+  audience trying the link, for example) block new sign-ins from it for 10 minutes. A dashboard that is already open carries on.
 
 ## Good to know
 
@@ -93,4 +103,6 @@ bot, run the backend and the site on the presenter's laptop.
 - **Render CLI in Git Bash on Windows:** set `MSYS_NO_PATHCONV=1` first. Otherwise Git Bash turns an argument such as
   `/health` into `C:/Program Files/Git/health`, and Render never marks the deploy live.
 - **Limit who can call the API:** `CORS_ORIGINS` is `*` because the tracking script is meant to run on any website. Dashboard
-  routes are protected by the passcode either way.
+  routes need a session or the passcode either way.
+- **If you can't sign in:** check `/health`. `"dashboard_passcode_set": false` means that `DASHBOARD_PASSCODE` is missing in Render. A
+  message about too many wrong passcodes means a 10-minute wait, or a restart of the service (**Manual Deploy**, **Restart service**).

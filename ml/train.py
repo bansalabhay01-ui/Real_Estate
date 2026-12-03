@@ -37,7 +37,7 @@ from sklearn.model_selection import train_test_split  # noqa: E402
 from app.ai.classify import classify  # noqa: E402
 from app.ai.extract import profile_from_messages  # noqa: E402
 from app.scoring.combine import NOT_BUYERS, score_record  # noqa: E402
-from app.scoring.features import MODEL_FEATURES, add_network_counts, cut_record, model_vector, visitor_features  # noqa: E402
+from app.scoring.features import MODEL_FEATURES, add_network_counts, cut_record, entered_by_sales, model_vector, visitor_features  # noqa: E402
 from app.scoring.model import DEFAULT_THRESHOLDS, INFO_FILE_NAME, MODEL_DIR, MODEL_FILE_NAME, HumanModel, load_model  # noqa: E402
 from app.scoring.rules import JUNK, evaluate  # noqa: E402
 
@@ -190,6 +190,8 @@ def trainable_verdicts(verdicts: list[dict]) -> list[dict]:
     and teaching the model that their browsing looks robotic would make it worse."""
     keep = []
     for record in verdicts:
+        if entered_by_sales(record):  # no browsing at all: nothing to learn about how people browse
+            continue
         if record["verdict"] != "fake":
             keep.append(record)
             continue

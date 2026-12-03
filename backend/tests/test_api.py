@@ -179,8 +179,8 @@ def test_feedback(client):
     assert client.get("/feedback").json()[0]["label"] == "genuine"
 
 
-def test_dashboard_websocket_snapshot_then_live_updates(client):
-    with client.websocket_connect("/ws/dashboard") as ws:
+def test_dashboard_websocket_snapshot_then_live_updates(client, live_feed):
+    with live_feed() as ws:
         assert ws.receive_json()["type"] == "snapshot"
         visitor_id, session_id = new_ids()
         send_events(client, visitor_id, session_id, [{"type": "page_view", "path": "/"}])

@@ -1,4 +1,4 @@
-# LeadOps shared contracts (draft for Day 1 review)
+# LeadOps shared contracts
 
 These are the shapes the SDK, frontend, backend, simulator and scoring code agree on, so all three of us can
 work in parallel. The code version lives in `backend/app/schemas.py`; live docs for every route are at
@@ -16,7 +16,7 @@ http://localhost:8000/docs when the backend runs.
 ## 1. Event batch: SDK -> `POST /events`
 
 Sent as JSON with `Content-Type: text/plain` (no CORS preflight, and `navigator.sendBeacon` can send it when a
-page closes). Up to 100 events per batch, 256 KB at most.
+page closes). Up to 100 events per batch. No request to the API may be over 256 KB (`413`).
 
 ```json
 {
@@ -89,6 +89,13 @@ accepted offer as an enquiry with `source: "assistant_offer"` and `ask` as its m
 
 Custom events from any site: `LeadOps.track("name", {...})`. Names are lower-cased and spaces become `_`.
 
+Odd values in `props` and `context` are cleaned, not rejected: NaN, Infinity and numbers of 2^53 or more become `null`, text is cut
+at 1000 characters, and nesting deeper than four levels becomes `null`. A batch that names another visitor's session is
+filed under a session of its own.
+
+IDs starting with `sim-`, `nosdk-` and `sales-` are made by the server only. A browser that sends one gets `422` for events; its enquiry
+or chat message is kept under another ID.
+
 ## 2. Enquiry: frontend -> `POST /leads`
 
 ```json
@@ -113,7 +120,8 @@ The phone check is mocked for the demo: no SMS is sent and the site shows `demo_
 - **Never reject bot-looking enquiries.** Save them and answer as usual, so scoring can label them and bots
   get no hint. An enquiry without a `visitor_id` (an API call with no browsing) gets a `nosdk-...` visitor.
 - **source** (optional): where the enquiry came from: `form` (the default), `assistant_offer` or `chat`. An unknown
-  value is dropped, never rejected. `LeadOut` always has it.
+  value is dropped, never rejected. `LeadOut` always has it; there it can also be `sales`, for one the sales team added by hand.
+- `LeadOut.status` is `new`, `contacted`, `in_progress` or `closed`.
 - `LeadOut` (in `GET /leads` and the WebSocket) adds `label` (the visitor's current label, or `null`) and
   `checks`: `[{"check": "phone", "ok": false, "text": "Phone: the same digit over and over"}, ...]` for `phone`,
   `email`, `name`, `message`, `honeypot`, `fill_time` and `otp` (only the ones that apply), `verdict` (the sales team's
@@ -148,6 +156,32 @@ Request: `{"visitor_id": "...", "session_id": "...", "message": "3BHK under 90L 
   "callback", "listing_id", "project", "need_contact", "day", "slot"}` asks for what is missing in a form, so phone
   numbers are never typed into the chat; `{"type": "visit_booked", "visit": VisitOut, ...}` confirms a booking.
 
+### Enquiries changed by the sales team
+
+All of these need the dashboard passcode.
+
+- `POST /leads/manual`: `{"name", "phone", "email", "listing_id", "message", "status", "consent": true, "visitor_id"}` adds a walk-in or
+  a phone enquiry. Unlike the website's form, details that can't be real get `422` with a sentence in `detail`. Without a
+  `visitor_id` the buyer gets a `sales-...` visitor: no bot rules, no human check (`score_detail.human.source` is `sales`), and it never
+  joins the training data. Answers `201` with a `LeadOut`.
+- `PATCH /leads/{id}`: any of `name`, `phone`, `email`, `listing_id`, `message`, `status`. Only the fields that are sent change; `null` clears
+  `email`, `listing_id` or `message`. An unknown field gets `422`. A changed number is no longer `phone_verified`.
+- `DELETE /leads/{id}`: `{"ok": true, "visitor_id": "...", "visitor_removed": false}`. The enquiry's site visits move to the buyer's other
+  enquiry. When nothing else is known about the buyer (no browsing, chat or other enquiry), the visitor is erased too and
+  `visitor_removed` is `true`.
+- `PATCH /visitors/{id}`: the buyer details in section 3 (`city`, `locality`, `bhk`, `budget_min`, `budget_max`, `timeline_months`, `loan_needed`,
+  `purpose`, `language`). Only the fields that are sent change; `null` clears one. A `locality` sets its city.
+- `DELETE /visitors/{id}/verdict`: forget the sales verdicts on this visitor.
+
+Each of them rescores the visitor and answers with it as it is now.
+
+### Homes changed by the sales team
+
+`POST /listings` takes every `Listing` field except `id` and `title`; the ID comes from the city (`PUN-005`) and is never used again.
+`PATCH /listings/{id}` changes the fields that are sent (not the city). `DELETE /listings/{id}` takes a home off the site, with `409` while
+site visits are still booked for it. All three need the dashboard passcode, and show on the site and in the assistant's answers
+at once. `status` is `Ready to move` or `Under construction` (which needs a `possession` month).
+
 ### Site visits: `POST /visits`
 
 Request: `{"visitor_id", "session_id", "listing_id": "PUN-002", "day": "2026-11-21", "slot": "morning", "language": "en"}`.
@@ -157,7 +191,8 @@ enquiry with `source: "chat"`. Asking again for the same home and day changes th
 
 Response `201`, a `VisitOut`: `{id, visitor_id, lead_id, listing_id, project, locality, city, day, day_text: "Sat 21 Nov",
 slot, status, source, name, phone, created_at, confirmation}`. `status` is `requested`, `confirmed`, `done` or
-`cancelled`. `confirmation` is a sentence for the visitor in their language. `422` when details are missing or the day
+`cancelled`. `name` and `phone` are only filled in for the dashboard, and only the dashboard can book with `source: "dashboard"`.
+`confirmation` is a sentence for the visitor in their language. `422` when details are missing or the day
 is outside the next 60 days, `404` for an unknown home.
 
 ## 4. Routes
@@ -166,6 +201,7 @@ is outside the next 60 days, `404` for an unknown home.
 |---|---|---|
 | `POST /events` | SDK event batches | B |
 | `GET /visitors?limit=&offset=&label=&sort=` | visitors, most recent activity first; `label=Hot` filters, `sort=intent` puts the highest intent first | B |
+| `PATCH /visitors/{id}`, `DELETE /visitors/{id}/verdict` | change buyer details, take back a verdict (section 3) | B |
 | `GET /visitors/{id}` | one visitor: sessions, events (newest first, up to 200), enquiries, chat, site visits, offers (`nudges`), `score_detail` | B |
 | `POST /visitors/{id}/nudge` | "Send an offer now": queue an offer that reaches the browser with the visitor's next event batch. `201` with the offer; `409` if they already shared contact details or are labelled Bot or Junk | B |
 | `GET /visitors/{id}/brief` | `{lines: [three strings], next_step: {text, urgency: "now" / "today" / "this_week" / "none", action: "call" / "offer" / "whatsapp" / "review" / "confirm_visit" / "none"}, mode: "llm" / "template"}` | C |
@@ -175,11 +211,14 @@ is outside the next 60 days, `404` for an unknown home.
 | `POST /scoring/rescore` | reload the model (after `ml/train.py`) and relabel every visitor in the background: `{"ok": true, "visitors": 512}` | B |
 | `GET /listings?city=&bhk=&min_price=&max_price=&q=` | listings | B |
 | `GET /listings/{id}` | one listing | B |
+| `POST /listings`, `PATCH /listings/{id}`, `DELETE /listings/{id}` | add, change and remove a home (section 3) | B |
 | `DELETE /visitors/{id}` | erase a visitor and everything about them. Needs the dashboard passcode, or the visitor's own ID in `X-LeadOps-Visitor` | B |
-| `GET /auth/check` | `{"ok": true}` when the dashboard passcode is right | B |
-| `POST /leads`, `GET /leads`, `GET /leads/{id}`, `POST /leads/{id}/verify` | enquiries and the phone check | B |
+| `POST /auth/login` | `{"passcode": "..."}` gives `{"token": "...", "expires_at": "..."}`: a dashboard session of 12 hours. `401` wrong passcode, `429` after five wrong ones from one address in 10 minutes, `503` when the server has no passcode | B |
+| `GET /auth/check` | `{"ok": true}` when the session is good | B |
+| `POST /leads`, `GET /leads?limit=&offset=&q=`, `GET /leads/{id}`, `POST /leads/{id}/verify` | enquiries and the phone check; `q` finds a name, email, home or part of a number | B |
+| `POST /leads/manual`, `PATCH /leads/{id}`, `DELETE /leads/{id}` | add, change and delete an enquiry (section 3) | B |
 | `POST /chat`, `GET /chat/{visitor_id}` | the assistant and a visitor's conversation | C |
-| `POST /visits`, `GET /visits?status=&limit=`, `PATCH /visits/{id}` | site visits, soonest first; `PATCH` takes `{status, day, slot}` | B |
+| `POST /visits`, `GET /visits?status=&limit=`, `PATCH /visits/{id}`, `DELETE /visits/{id}` | site visits: the ones to come, soonest first, then past ones; `PATCH` takes `{status, day, slot, listing_id}` | B |
 | `POST /feedback`, `GET /feedback` | sales verdicts: `genuine` / `fake` / `converted`. A verdict relabels the visitor at once (section 6) | B |
 | `WS /ws/dashboard` | live dashboard feed | B |
 | `POST /demo/simulate` | `{bots, junk, genuine, seconds, seed}` (defaults 200 / 30 / 20 over 30 s): send simulated traffic through the real ingestion code. `202 {"ok": true, "run_id": "...", "total": 250, "seconds": 30}`, `409` while a run is going | B |
@@ -187,12 +226,20 @@ is outside the next 60 days, `404` for an unknown home.
 | `DELETE /demo/simulated` | remove the visitors the button made (IDs starting `sim-`): `{"ok": true, "removed": 250}` | B |
 | `POST /demo/bot` | `{kind: "naive" / "stealth" / "scraper", site, headed}`: run one real Playwright bot on the backend's laptop. `501` where Playwright isn't installed, `422` for a site outside this laptop's network | B |
 | `GET /sdk/leadops.js` | the tracking script | A |
-| `GET /health` | `{status, llm, listings, model, retention_days, dashboard_locked}`; `model` is the scoring model's version, or `fallback` | B |
+| `GET /health` | `{status, llm, listings, model, retention_days, dashboard_locked, dashboard_passcode_set}`; `model` is the scoring model's version, or `fallback`. `dashboard_locked` is always `true` | B |
 
-**Dashboard passcode.** When the backend has `DASHBOARD_PASSCODE` set, these need it in the `X-LeadOps-Passcode` header (`401`
-otherwise): `/stats`, `/analytics`, every `/visitors` route, `GET /leads`, `GET /leads/{id}`, `GET` and `PATCH /visits`, `/feedback`, `/demo/*`,
-`/scoring/rescore` and `/auth/check`. The WebSocket takes it as `?passcode=`. `POST /events`, `POST /leads`, `POST /chat`,
-`POST /visits`, `/listings` and `/sdk` stay open, because visitors use them.
+**Dashboard passcode.** The dashboard is always locked. Its routes need a session from `POST /auth/login` as
+`Authorization: Bearer <token>`, or, for scripts, the passcode itself in `X-LeadOps-Passcode` (`401` otherwise). They are: `/stats`,
+`/analytics`, every `/visitors` route, `/leads` except the two below, `GET`, `PATCH` and `DELETE /visits`, `/feedback`, `/demo/*`, `/scoring/rescore`,
+`/auth/check`, and adding, changing or removing `/listings`. Open, because visitors use them: `POST /events`, `POST /leads`,
+`POST /leads/{id}/verify`, `POST /chat`, `GET /chat/{visitor_id}`, `POST /visits`, `GET /listings`, `GET /health` and `/sdk`.
+
+- The passcode is `DASHBOARD_PASSCODE`. Without it nobody can sign in on Render; anywhere else the backend makes a temporary one
+  for that run and prints it in its terminal.
+- The WebSocket takes the session in its handshake: `new WebSocket(url, ["leadops", token])`. It closes with code `4401` when the
+  session ends. `?passcode=` no longer works, because addresses end up in server logs.
+- A new passcode ends every session.
+- A `422` answer says what is wrong (`type`, `loc`, `msg`) but never repeats what was sent.
 
 **Consent.** With `data-consent="required"` on its script tag, SDK 1.3 sends and stores nothing until the site calls
 `LeadOps.consent(true)`; events wait in memory and go out then. `LeadOps.consent(false)` drops them, forgets the visitor's IDs
@@ -216,7 +263,9 @@ Then, as things happen:
  "human_prob": 0.99, "visitor_type": null, "reasons": ["3 visits over 2 days", "..."]}
 ```
 
-Site visits add `{"type": "visit_booked", "visit": VisitOut}` and `{"type": "visit_updated", "visit": VisitOut}`.
+Site visits add `{"type": "visit_booked", "visit": VisitOut}`, `{"type": "visit_updated", "visit": VisitOut}` and
+`{"type": "visit_deleted", "visit_id": 7, "visitor_id": "..."}`. The sales team's changes to enquiries add
+`{"type": "lead_updated", "lead": LeadOut}` and `{"type": "lead_deleted", "lead_id": 12, "visitor_id": "..."}`.
 
 The live demo tools add:
 

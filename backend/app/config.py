@@ -46,7 +46,7 @@ class Settings:
     gemini_api_key: str
     groq_api_key: str
     llm_daily_limit: int  # LLM calls allowed in any 24 hours, so a flood of chat messages can't run up the bill; 0: no limit
-    dashboard_passcode: str  # empty: the dashboard is open (local development)
+    dashboard_passcode: str  # empty: the dashboard stays locked (auth.py)
     retention_days: int  # personal data older than this is removed; 0 keeps it
 
 

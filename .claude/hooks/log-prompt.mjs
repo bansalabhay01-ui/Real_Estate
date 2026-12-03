@@ -33,6 +33,7 @@ const SECRET_PATTERNS = [
   [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, "eyJ****"], // JWTs (e.g. Supabase keys)
   [/\b([A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD)[A-Z0-9_]*\s*[=:]\s*)\S+/g, "$1****"], // API_KEY=value
   [/\b(password\s*[=:]\s*)\S+/gi, "$1****"], // password: value
+  [/\b(\w*pass[\s_-]?(?:code|key|phrase)(?:\s+(?:is|to|as)\b|\s*[=:])\s*)\S+/gi, "$1****"], // the passcode is value, DASHBOARD_PASSCODE=value
   [/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:)[^\s@/]+@/gi, "$1****@"], // scheme://user:password@host
 ];
 

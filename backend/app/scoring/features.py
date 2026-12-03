@@ -24,6 +24,7 @@ import statistics
 from collections import Counter, defaultdict
 
 from ..listings import get_listing
+from ..schemas import SALES_SOURCE
 from ..utils import automation_hints, device_from_ua
 from .rules import phone_digits
 
@@ -67,15 +68,17 @@ MODEL_FEATURES: dict[str, str] = {
 }
 
 
-def _num(value) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+def number(value) -> float:
+    """A browser's number as a float, or NaN for anything else (also for an integer too big for a float)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not -1e15 < value < 1e15:
         return NAN
     return float(value)
 
 
+
 def _count(value) -> float:
-    number = _num(value)
-    return 0.0 if math.isnan(number) else max(0.0, number)
+    count = number(value)
+    return 0.0 if math.isnan(count) else max(0.0, count)
 
 
 def _size(text) -> tuple[int, int] | None:
@@ -86,6 +89,16 @@ def _size(text) -> tuple[int, int] | None:
 def _cv(values: list[float]) -> float:
     mean = statistics.fmean(values)
     return statistics.pstdev(values) / mean if mean > 0 else 0.0
+
+
+def web_leads(record: dict) -> list[dict]:
+    """The enquiries the visitor sent. One added by the sales team says nothing about how the visitor behaves."""
+    return [lead for lead in record.get("leads") or [] if lead.get("source") != SALES_SOURCE]
+
+
+def entered_by_sales(record: dict) -> bool:
+    """A buyer known only from what the sales team typed in: there is no browser to judge."""
+    return bool(record.get("leads")) and not web_leads(record) and not record.get("sessions") and not record.get("chat")
 
 
 def timed_events(session: dict) -> list[dict]:
@@ -106,7 +119,7 @@ def pages(events: list[dict]) -> list[dict]:
             current = {"path": path, "start": event["ts"], "dwell": None, "done": False}
             found.append(current)
         elif kind == "page_leave" and current is not None and current["dwell"] is None and current["path"] == path:
-            visible = _num((event.get("props") or {}).get("duration_ms"))
+            visible = number((event.get("props") or {}).get("duration_ms"))
             current["dwell"] = visible if not math.isnan(visible) else max(0, event["ts"] - current["start"])
             current["done"] = True
     last = events[-1]["ts"] if events else 0
@@ -120,7 +133,7 @@ def visitor_features(record: dict) -> dict[str, float]:
     """Every number for one visitor: MODEL_FEATURES plus the inputs of the rules and the intent score."""
     context = record.get("context") or {}
     agent = record.get("user_agent") or context.get("user_agent")
-    leads = record.get("leads") or []
+    leads = web_leads(record)
     network = record.get("network") or {}
     f: dict[str, float] = {}
 
@@ -128,12 +141,12 @@ def visitor_features(record: dict) -> dict[str, float]:
     f["webdriver"] = 1.0 if context.get("webdriver") is True else 0.0
     f["automation_ua"] = 1.0 if "automation_user_agent" in automation_hints(agent, context) else 0.0
     f["no_user_agent"] = 0.0 if agent else 1.0
-    f["browser_languages"] = _num(context.get("languages"))
+    f["browser_languages"] = number(context.get("languages"))
     zone = context.get("timezone")
     f["timezone_utc"] = NAN if not zone else float(zone in UTC_ZONES)
     screen, viewport = _size(context.get("screen")), _size(context.get("viewport"))
     f["viewport_matches_screen"] = float(screen == viewport) if screen and viewport else NAN
-    f["hardware_concurrency"] = _num(context.get("hardware_concurrency"))
+    f["hardware_concurrency"] = number(context.get("hardware_concurrency"))
     touchscreen = device_from_ua(agent) in ("mobile", "tablet")
     f["touch_mismatch"] = 1.0 if touchscreen and context.get("touch_points") == 0 else 0.0
 
@@ -187,15 +200,16 @@ def visitor_features(record: dict) -> dict[str, float]:
     f["event_gap_cv"] = _cv(gaps) if len(gaps) >= 4 else NAN
 
     # ---- the enquiry form
-    fills = [_num(lead.get("form_fill_ms")) for lead in leads if lead.get("form_fill_ms") is not None]
+    fills = [number(lead.get("form_fill_ms")) for lead in leads if lead.get("form_fill_ms") is not None]
     fills = [fill for fill in fills if not math.isnan(fill)]
-    f["leads"] = float(len(leads))
+    f["leads"] = float(len(record.get("leads") or []))
+    f["web_leads"] = float(len(leads))
     f["honeypot"] = 1.0 if any(str(lead.get("honeypot") or "").strip() for lead in leads) else 0.0
     f["min_fill_s"] = min(fills) / 1000 if fills else NAN
     f["lead_without_pageviews"] = 1.0 if leads and page_views == 0 else 0.0
     sent = [lead["client_ts"] for lead in leads if isinstance(lead.get("client_ts"), (int, float))]
     f["seconds_to_first_lead"] = max(0.0, (min(sent) - min(starts)) / 1000) if sent and starts else NAN
-    f["ip_visitors"] = _num(network.get("ip_visitors"))
+    f["ip_visitors"] = number(network.get("ip_visitors"))
     f["phone_visitors"] = _count(network.get("phone_visitors"))
 
     # ---- what they are interested in (intent score only, never the model)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { eraseMyData, getHealth } from "../lib/api";
 import { answerConsent, consentChoice, visitorIds } from "../lib/leadops";
 
@@ -15,6 +15,7 @@ export default function Privacy() {
   const [days, setDays] = useState(null);
   const [choice, setChoice] = useState(() => consentChoice());
   const [erased, setErased] = useState("idle"); // idle | erasing | done | nothing | failed
+  const erasing = useRef(null); // the ID being deleted, kept for another try: the browser has forgotten it by then
 
   useEffect(() => {
     document.title = "Privacy notice | LeadOps Realty";
@@ -32,19 +33,17 @@ export default function Privacy() {
   }
 
   async function erase() {
-    const { visitor_id: visitorId } = visitorIds();
+    erasing.current ??= visitorIds().visitor_id;
+    const visitorId = erasing.current;
     setErased("erasing");
+    change(false); // first: an event sent while the data is being deleted would start a new record
     try {
       if (visitorId) await eraseMyData(visitorId);
-      change(false);
+      erasing.current = null;
       setErased(visitorId ? "done" : "nothing");
     } catch (error) {
-      if (error.status === 404) {
-        change(false);
-        setErased("nothing");
-      } else {
-        setErased("failed");
-      }
+      if (error.status === 404) erasing.current = null;
+      setErased(error.status === 404 ? "nothing" : "failed");
     }
   }
 

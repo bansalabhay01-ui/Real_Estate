@@ -4,18 +4,37 @@ import { eraseVisitor, getVisitor } from "../lib/api";
 import { formatClock, formatDateTime, formatPrice } from "../lib/format";
 import { describeEvent } from "./describe";
 import LeadBrief, { VerdictButtons } from "./LeadBrief";
+import { LEAD_STATUSES, smallButton } from "./Records";
 import ScoreBreakdown from "./ScoreBreakdown";
-import { LabelBadge, LeadChecks, shortId, SignalChips } from "./Signals";
+import { addedBySales, LabelBadge, LeadChecks, shortId, SignalChips } from "./Signals";
 
 const TIMELINE_LIMIT = 60;
 const LANGUAGES = { en: "English", hinglish: "Hinglish", hi: "Hindi", mr: "Marathi" };
+const STATUS_NAMES = Object.fromEntries(LEAD_STATUSES);
 
-function Section({ title, children }) {
+function Section({ title, action, children }) {
   return (
     <section className="border-t border-line pt-4">
-      <h3 className="mb-2 font-mono text-[12px] text-muted">{title}</h3>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-mono text-[12px] text-muted">{title}</h3>
+        {action}
+      </div>
       {children}
     </section>
+  );
+}
+
+// Edit and Delete for one record in the panel.
+function RecordButtons({ name, onEdit, onDelete }) {
+  return (
+    <span className="inline-flex shrink-0 gap-1.5">
+      <button type="button" onClick={onEdit} aria-label={`Edit ${name}`} className={smallButton}>
+        Edit
+      </button>
+      <button type="button" onClick={onDelete} aria-label={`Delete ${name}`} className={`${smallButton} text-alert`}>
+        Delete
+      </button>
+    </span>
   );
 }
 
@@ -91,7 +110,7 @@ function EraseVisitor({ visitorId, onErased }) {
 
 const panelClass = "self-start rounded-[20px] border border-line bg-white p-5 xl:sticky xl:top-6";
 
-export default function VisitorDetail({ visitorId, version, onClose }) {
+export default function VisitorDetail({ visitorId, version, onOpen, onClose }) {
   const [detail, setDetail] = useState(null);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0); // bumped when an action here changes what the panel shows
@@ -128,6 +147,7 @@ export default function VisitorDetail({ visitorId, version, onClose }) {
 
   const { visitor, events, leads, chat, site_visits: visits = [], context, user_agent: userAgent, score_detail: scoreDetail } = detail;
   const reload = () => setRefresh((count) => count + 1);
+  const byHand = addedBySales(visitor.id);
   return (
     <aside
       aria-labelledby="visitor-heading"
@@ -139,8 +159,14 @@ export default function VisitorDetail({ visitorId, version, onClose }) {
             Visitor {shortId(visitor.id)} <LabelBadge label={visitor.label} />
           </h2>
           <p className="text-sm text-muted">
-            First seen {formatDateTime(visitor.first_seen)}. {visitor.session_count}{" "}
-            {visitor.session_count === 1 ? "visit" : "visits"} on {visitor.device}.
+            {byHand ? (
+              <>Added by the sales team {formatDateTime(visitor.first_seen)}.</>
+            ) : (
+              <>
+                First seen {formatDateTime(visitor.first_seen)}. {visitor.session_count} {visitor.session_count === 1 ? "visit" : "visits"} on{" "}
+                {visitor.device}.
+              </>
+            )}
           </p>
         </div>
         <button type="button" onClick={onClose} className="rounded-full p-1.5 hover:bg-concrete" aria-label="Close visitor details">
@@ -158,35 +184,66 @@ export default function VisitorDetail({ visitorId, version, onClose }) {
         <SignalChips visitor={visitor} />
       </Section>
 
-      <Section title="Buyer details from chat">
+      <Section
+        title="Buyer details"
+        action={
+          <button type="button" onClick={() => onOpen({ kind: "buyer", visitor })} className={smallButton}>
+            Edit buyer details
+          </button>
+        }
+      >
         <BuyerDetails profile={visitor.profile} />
       </Section>
 
       {visits.length > 0 && (
         <Section title="Site visits">
-          <ul className="flex flex-col gap-1.5 text-sm">
+          <ul className="flex flex-col gap-2 text-sm">
             {visits.map((visit) => (
-              <li key={visit.id}>
-                <span className="font-semibold">{visit.project}</span>, {visit.day_text}, {visit.slot}{" "}
-                <span className="text-muted">({visit.status})</span>
+              <li key={visit.id} className="flex items-start justify-between gap-3">
+                <span>
+                  <span className="font-semibold">{visit.project}</span>, {visit.day_text}, {visit.slot}{" "}
+                  <span className="text-muted">({visit.status})</span>
+                </span>
+                <RecordButtons
+                  name={`the visit to ${visit.project}`}
+                  onEdit={() => onOpen({ kind: "visit", visit })}
+                  onDelete={() => onOpen({ kind: "delete-visit", visit })}
+                />
               </li>
             ))}
           </ul>
         </Section>
       )}
 
-      {leads.length > 0 && (
-        <Section title="Enquiries">
+      <Section
+        title="Enquiries"
+        action={
+          <button type="button" onClick={() => onOpen({ kind: "lead", visitorId: visitor.id })} className={smallButton}>
+            Add an enquiry
+          </button>
+        }
+      >
+        {leads.length === 0 ? (
+          <p className="text-sm text-muted">No enquiry yet.</p>
+        ) : (
           <ul className="flex flex-col gap-3 text-sm">
             {leads.map((lead) => (
               <li key={lead.id} className="rounded-[14px] border border-line p-3">
-                <p className="font-semibold">
-                  {lead.name}, {lead.phone}
-                </p>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="font-semibold">
+                    {lead.name}, {lead.phone}
+                  </p>
+                  <RecordButtons
+                    name={`${lead.name}'s enquiry`}
+                    onEdit={() => onOpen({ kind: "lead", lead })}
+                    onDelete={() => onOpen({ kind: "delete-lead", lead })}
+                  />
+                </div>
                 <p className="text-muted">
                   {lead.listing_id ? `About ${lead.listing_id}, ` : ""}
                   {formatDateTime(lead.created_at)}
                   {lead.email ? `, ${lead.email}` : ""}
+                  {lead.status !== "new" ? `, ${(STATUS_NAMES[lead.status] ?? lead.status).toLowerCase()}` : ""}
                 </p>
                 {lead.message && <p className="mt-1 text-ink-soft">{lead.message}</p>}
                 <div className="mt-2">
@@ -200,8 +257,8 @@ export default function VisitorDetail({ visitorId, version, onClose }) {
               </li>
             ))}
           </ul>
-        </Section>
-      )}
+        )}
+      </Section>
 
       {chat.length > 0 && (
         <Section title="Conversation">
@@ -238,18 +295,20 @@ export default function VisitorDetail({ visitorId, version, onClose }) {
         )}
       </Section>
 
-      <Section title="Browser">
-        <dl className="text-sm">
-          <Row label="IP address">{visitor.last_ip ?? "Unknown"}</Row>
-          <Row label="Site">{visitor.site ?? "Unknown"}</Row>
-          <Row label="Screen">{context.screen ?? "Unknown"}</Row>
-          <Row label="Time zone">{context.timezone ?? "Unknown"}</Row>
-          <Row label="Automated">{context.webdriver ? "Yes (webdriver is on)" : "No sign of it"}</Row>
-          <Row label="User agent">
-            <span className="text-xs text-ink-soft">{userAgent ?? "None sent"}</span>
-          </Row>
-        </dl>
-      </Section>
+      {!byHand && (
+        <Section title="Browser">
+          <dl className="text-sm">
+            <Row label="IP address">{visitor.last_ip ?? "Unknown"}</Row>
+            <Row label="Site">{visitor.site ?? "Unknown"}</Row>
+            <Row label="Screen">{context.screen ?? "Unknown"}</Row>
+            <Row label="Time zone">{context.timezone ?? "Unknown"}</Row>
+            <Row label="Automated">{context.webdriver ? "Yes (webdriver is on)" : "No sign of it"}</Row>
+            <Row label="User agent">
+              <span className="text-xs text-ink-soft">{userAgent ?? "None sent"}</span>
+            </Row>
+          </dl>
+        </Section>
+      )}
 
       <Section title="Privacy">
         <EraseVisitor visitorId={visitor.id} onErased={onClose} />

@@ -71,6 +71,20 @@ class Visitor(Base):
         return cls(id=visitor_id, **values)
 
 
+class Home(Base):
+    """A property on the demo site. The 18 sample homes come from data/listings.json; the sales team can add, change and
+    remove homes. A removed home keeps its row, so its ID is never given to another home."""
+
+    __tablename__ = "homes"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # PUN-002
+    data: Mapped[dict] = mapped_column(JSON)  # the other fields of schemas.Listing
+    position: Mapped[int] = mapped_column(Integer, default=0)  # the order on the site, lowest first
+    removed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class VisitSession(Base):
     """One visit: activity from the same browser with no gap longer than 30 minutes (decided by the SDK)."""
 
@@ -128,8 +142,8 @@ class Lead(Base):
     ip: Mapped[str | None] = mapped_column(String(64))
     user_agent: Mapped[str | None] = mapped_column(Text)
     client_ts: Mapped[int | None] = mapped_column(BigInteger)
-    status: Mapped[str] = mapped_column(String(20), default="new")
-    source: Mapped[str | None] = mapped_column(String(20))  # form / assistant_offer / chat (older rows: empty, a form)
+    status: Mapped[str] = mapped_column(String(20), default="new")  # new / contacted / in_progress / closed
+    source: Mapped[str | None] = mapped_column(String(20))  # form / assistant_offer / chat / sales (older rows: empty, a form)
     phone_verified: Mapped[bool | None] = mapped_column(Boolean)  # the buyer entered the OTP (mocked in the demo)
     otp_code: Mapped[str | None] = mapped_column(String(6))
     otp_token: Mapped[str | None] = mapped_column(String(32))

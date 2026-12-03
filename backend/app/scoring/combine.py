@@ -18,7 +18,7 @@ from ..listings import format_price, get_listing
 from ..utils import short_day
 from .consistency import consistency_checks
 from .explain import human_factors, reasons_for, summary_line
-from .features import visitor_features
+from .features import entered_by_sales, number, visitor_features
 from .model import HumanCheck, HumanModel, current_model
 from .rules import BOT, CERTAIN, JUNK, STRONG, Signal, evaluate
 
@@ -133,11 +133,11 @@ def intent_points(record: dict, f: dict, signals: list[Signal]) -> list[IntentPo
     add("shared_details", value, "Told the assistant: " + ", ".join(told))
 
     if f["emi_used"]:
-        price = _last_props(record, "emi_used").get("price_inr")
-        add("emi", 12, f"Checked the EMI on a {format_price(price)} home" if isinstance(price, int) else "Used the EMI calculator")
-    if f["floorplan_downloads"]:
-        bhk = _last_props(record, "floorplan_download").get("bhk")
-        add("floor_plan", 12, f"Downloaded the {bhk} BHK floor plan" if bhk else "Downloaded a floor plan")
+        price = number(_last_props(record, "emi_used").get("price_inr"))
+        add("emi", 12, f"Checked the EMI on a {format_price(price)} home" if price > 0 else "Used the EMI calculator")
+    if f["floorplan_downloads"]:  # the browser's own values: only a plain number of bedrooms may reach the sentence
+        bhk = number(_last_props(record, "floorplan_download").get("bhk"))
+        add("floor_plan", 12, f"Downloaded the {bhk:.0f} BHK floor plan" if 1 <= bhk <= 10 else "Downloaded a floor plan")
     flagged = any(s.layer == JUNK for s in signals) or any(s.layer == BOT and s.strength == CERTAIN for s in signals)
     if f["leads"] and not flagged:
         add("enquiry", 10, "Sent an enquiry with valid contact details")
@@ -172,7 +172,7 @@ def decide(f: dict, signals: list[Signal], human: HumanCheck, intent: int, thres
     not_a_buyer = bool(visitor_type) and visitor_type.get("type") in NOT_BUYERS
     confident_type = not_a_buyer and (visitor_type.get("confidence") or 0) >= CONFIDENT
     # The model alone only calls Bot when it has something to go on: a fresh visitor with one page view is unknown.
-    enough = f["leads"] > 0 or f["page_views"] >= 3 or f["duration_s"] >= 20
+    enough = f["web_leads"] > 0 or f["page_views"] >= 3 or f["duration_s"] >= 20
 
     if bot_certain or len(bot_strong) >= 2 or (bot_strong and p < thresholds["review"]) or (enough and p < thresholds["bot"]):
         return "Bot"
@@ -191,7 +191,11 @@ def score_record(record: dict, *, model: HumanModel | None = None, visitor_type:
     model = model or current_model()
     f = visitor_features(record)
     signals = evaluate(record, f)
-    human = model.predict(f)
+    if entered_by_sales(record):  # nobody browsed, so there is nothing for the bot rules or the model to judge
+        signals = [signal for signal in signals if signal.layer != BOT]
+        human = HumanCheck(1.0, {}, "sales", model.version)
+    else:
+        human = model.predict(f)
     points = intent_points(record, f, signals)
     intent = min(100, sum(point.points for point in points))
     label = decide(f, signals, human, intent, model.thresholds, visitor_type, verdict)

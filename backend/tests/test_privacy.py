@@ -1,13 +1,9 @@
-"""Privacy: erasure, the retention clean-up, the mocked OTP and the dashboard passcode."""
+"""Privacy: erasure, the retention clean-up and the mocked OTP. Who may use the dashboard is in test_security.py."""
 
 import random
 import uuid
 from datetime import timedelta
 
-import pytest
-from starlette.websockets import WebSocketDisconnect
-
-from app import auth
 from app.db import SessionLocal
 from app.models import ChatMessage, Event, Feedback, Lead, Nudge, Score, SiteVisit, Visitor, VisitSession
 from app.retention import ERASED_NAME, purge_old
@@ -51,9 +47,9 @@ def test_a_visitor_can_erase_their_own_data(client):
     assert client.delete(f"/visitors/{visitor_id}", headers={"X-LeadOps-Visitor": visitor_id}).status_code == 404
 
 
-def test_erasing_tells_open_dashboards(client):
+def test_erasing_tells_open_dashboards(client, live_feed):
     visitor_id, _, _ = visitor_with_everything(client)
-    with client.websocket_connect("/ws/dashboard") as ws:
+    with live_feed() as ws:
         assert ws.receive_json()["type"] == "snapshot"
         client.delete(f"/visitors/{visitor_id}")
         assert ws.receive_json()["type"] == "snapshot"
@@ -149,50 +145,3 @@ def test_the_code_is_never_shown_on_the_dashboard(client):
     visitor_id, lead = enquiry(client)
     detail = client.get(f"/visitors/{visitor_id}").text
     assert lead["otp"]["demo_code"] not in detail and lead["otp"]["token"] not in detail
-
-
-# ---------------------------------------------------------------- the dashboard passcode
-
-LOCKED = [("GET", "/stats"), ("GET", "/visitors"), ("GET", "/leads"), ("GET", "/visits"), ("GET", "/feedback"), ("GET", "/demo/status"),
-          ("GET", "/auth/check"), ("POST", "/scoring/rescore"), ("GET", "/visitors/someone"), ("GET", "/visitors/someone/brief")]  # fmt: skip
-
-
-@pytest.fixture
-def locked(monkeypatch):
-    monkeypatch.setattr(auth, "current_passcode", lambda: "open-sesame")
-
-
-@pytest.mark.parametrize(("method", "path"), LOCKED)
-def test_dashboard_routes_need_the_passcode(client, locked, method, path):
-    assert client.request(method, path).status_code == 401
-    assert client.request(method, path, headers={"X-LeadOps-Passcode": "wrong"}).status_code == 401
-    assert client.request(method, path, headers={"X-LeadOps-Passcode": "open-sesame"}).status_code != 401
-
-
-def test_what_visitors_use_stays_open(client, locked):
-    visitor_id, session_id = str(uuid.uuid4()), str(uuid.uuid4())
-    batch = {"visitor_id": visitor_id, "session_id": session_id, "context": CONTEXT, "events": [{"type": "page_view", "ts": 1, "path": "/"}]}
-    assert client.post("/events", json=batch).status_code == 200
-    assert client.post("/chat", json={"visitor_id": visitor_id, "message": "hello"}).status_code == 200
-    assert client.get("/listings").status_code == 200
-    assert client.post("/leads", json={"visitor_id": visitor_id, "name": "Asha Rao", "phone": phone(), "consent": True}).status_code == 201
-    assert client.get("/health").json()["dashboard_locked"] is True
-
-
-def test_only_the_visitor_or_sales_can_erase_when_locked(client, locked):
-    visitor_id, _ = enquiry(client)
-    assert client.delete(f"/visitors/{visitor_id}").status_code == 401
-    assert client.delete(f"/visitors/{visitor_id}", headers={"X-LeadOps-Visitor": "someone-else"}).status_code == 401
-    assert client.delete(f"/visitors/{visitor_id}", headers={"X-LeadOps-Visitor": visitor_id}).status_code == 200
-
-
-def test_the_live_feed_needs_the_passcode(client, locked):
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect("/ws/dashboard"):
-            pass
-    with client.websocket_connect("/ws/dashboard?passcode=open-sesame") as ws:
-        assert ws.receive_json()["type"] == "snapshot"
-
-
-def test_without_a_passcode_nothing_changes(client):
-    assert client.get("/auth/check").json() == {"ok": True} and client.get("/health").json()["dashboard_locked"] is False

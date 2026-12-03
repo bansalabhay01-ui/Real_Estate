@@ -11,6 +11,7 @@ import asyncio
 import importlib.util
 import ipaddress
 import logging
+import os
 import random
 import subprocess
 import sys
@@ -25,7 +26,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 
-from ..auth import DASHBOARD_ONLY
+from ..auth import DASHBOARD_ONLY, current_passcode
 from ..config import REPO_DIR
 from ..db import SessionLocal
 from ..models import Visitor
@@ -44,12 +45,11 @@ from ..schemas import (
     SimulationStarted,
 )
 from ..scoring.engine import ScoreUpdate, broadcast_snapshot, classify_safely, publish, score_safely
-from ..tracking import store_event_batch, store_lead
+from ..tracking import SIM_PREFIX, store_event_batch, store_lead
 
 log = logging.getLogger("leadops.demo")
 router = APIRouter(prefix="/demo", tags=["demo"], dependencies=DASHBOARD_ONLY)
 
-SIM_PREFIX = "sim-"
 BATCH_SIZE = 50
 PROGRESS_EVERY_S = 0.4
 LATEST_END_MS = 60_000  # simulated visits end within the last minute, so they look live
@@ -253,8 +253,9 @@ def _run_bot(payload: BotRunIn, api: str) -> tuple[bool, str]:
     if payload.headed:
         command += ["--headed", "--slow-mo", "120"]
     try:
+        # The bot reads back its own label, which needs the passcode.
         done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=BOT_TIMEOUT_S, cwd=REPO_DIR)  # fmt: skip
+                              timeout=BOT_TIMEOUT_S, cwd=REPO_DIR, env={**os.environ, "DASHBOARD_PASSCODE": current_passcode()})  # fmt: skip
     except subprocess.TimeoutExpired:
         return False, "The bot didn't finish in time."
     lines = [line for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()]

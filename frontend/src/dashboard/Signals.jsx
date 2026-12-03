@@ -15,7 +15,11 @@ export function Chip({ tone, children }) {
   );
 }
 
+// A buyer the sales team added by hand, who never browsed the site.
+export const addedBySales = (id) => id.startsWith("sales-");
+
 export function shortId(id) {
+  if (addedBySales(id)) return `by hand ${id.slice(6, 12)}`;
   if (id.startsWith("nosdk-")) return `no-sdk ${id.slice(6, 12)}`;
   return id.startsWith("sim-") ? `sim ${id.slice(4, 10)}` : id.slice(0, 8);
 }
@@ -73,7 +77,8 @@ const VERDICT_NAMES = { genuine: "Genuine", fake: "Fake", converted: "Converted"
 
 export function SignalChips({ visitor }) {
   const chips = visitor.automation_hints.map((hint) => ({ key: hint, tone: "alert", text: HINT_LABELS[hint] ?? hint }));
-  if (visitor.lead_count > 0 && visitor.page_views === 0) {
+  if (addedBySales(visitor.id)) chips.push({ key: "by-hand", tone: "blue", text: "Added by sales" });
+  else if (visitor.lead_count > 0 && visitor.page_views === 0) {
     chips.push({ key: "no-browsing", tone: "alert", text: "Enquiry without browsing" });
   }
   if (visitor.lead_count > 0) {

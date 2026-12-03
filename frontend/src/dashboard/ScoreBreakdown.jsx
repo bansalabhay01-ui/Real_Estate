@@ -136,7 +136,8 @@ export default function ScoreBreakdown({ score, detail, hasEnquiry }) {
   const botSignals = (detail.signals ?? []).filter((signal) => signal.layer === "bot");
   const junkSignals = (detail.signals ?? []).filter((signal) => signal.layer === "junk");
   const visitorType = detail.visitor_type;
-  const source = human.source === "model" ? `model ${score.model_version}` : "fallback formula (no trained model)";
+  const byHand = human.source === "sales";
+  const source = byHand ? "not needed" : human.source === "model" ? `model ${score.model_version}` : "fallback formula (no trained model)";
 
   return (
     <div className="flex flex-col gap-3">
@@ -146,10 +147,12 @@ export default function ScoreBreakdown({ score, detail, hasEnquiry }) {
           <span className="text-muted">Intent</span>
           <IntentMeter value={score.intent_score} />
         </span>
-        <span>
-          <span className="text-muted">Human </span>
-          <span className="tabular font-semibold">{Math.round(score.human_prob * 100)}%</span>
-        </span>
+        {!byHand && (
+          <span>
+            <span className="text-muted">Human </span>
+            <span className="tabular font-semibold">{Math.round(score.human_prob * 100)}%</span>
+          </span>
+        )}
       </div>
       <ul className="list-disc pl-5 text-sm">
         {score.reasons.map((reason) => (
@@ -158,12 +161,18 @@ export default function ScoreBreakdown({ score, detail, hasEnquiry }) {
       </ul>
 
       <Block title="Human check" aside={source}>
-        <p className="mb-2 text-xs text-ink-soft">
-          {Math.round(score.human_prob * 100)}% likely to be a person, judged by how they browse. Bot below{" "}
-          {Math.round((detail.thresholds?.bot ?? 0.2) * 100)}%, a look below {Math.round((detail.thresholds?.review ?? 0.5) * 100)}%.
-        </p>
-        <SignalList signals={botSignals} />
-        <HumanFactors factors={human.factors} />
+        {byHand ? (
+          <p className="text-xs text-ink-soft">The sales team added this buyer, so there is no browsing to judge.</p>
+        ) : (
+          <>
+            <p className="mb-2 text-xs text-ink-soft">
+              {Math.round(score.human_prob * 100)}% likely to be a person, judged by how they browse. Bot below{" "}
+              {Math.round((detail.thresholds?.bot ?? 0.2) * 100)}%, a look below {Math.round((detail.thresholds?.review ?? 0.5) * 100)}%.
+            </p>
+            <SignalList signals={botSignals} />
+            <HumanFactors factors={human.factors} />
+          </>
+        )}
       </Block>
 
       <Block title="Contact details">

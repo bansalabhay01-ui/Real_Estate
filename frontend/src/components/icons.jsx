@@ -135,6 +135,33 @@ export const IconMinus = (props) => (
   </Icon>
 );
 
+export const IconLock = (props) => (
+  <Icon {...props}>
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </Icon>
+);
+
+export const IconEdit = (props) => (
+  <Icon {...props}>
+    <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
+    <path d="m13 7 4 4" />
+  </Icon>
+);
+
+export const IconTrash = (props) => (
+  <Icon {...props}>
+    <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+  </Icon>
+);
+
+export const IconSearch = (props) => (
+  <Icon {...props}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4.5 4.5" />
+  </Icon>
+);
+
 // The brand mark: a plan square with two inner walls.
 export const PlanMark = ({ className = "size-7" }) => (
   <svg viewBox="0 0 32 32" className={className} aria-hidden="true">

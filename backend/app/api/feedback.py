@@ -21,7 +21,9 @@ def _save(payload: FeedbackIn) -> FeedbackOut:
             lead = db.get(Lead, payload.lead_id)
             if lead is None:
                 raise HTTPException(status_code=404, detail="Lead not found")
-            visitor_id = visitor_id or lead.visitor_id
+            if visitor_id is not None and visitor_id != lead.visitor_id:
+                raise HTTPException(status_code=422, detail="That enquiry belongs to another visitor")
+            visitor_id = lead.visitor_id
         visitor = db.get(Visitor, visitor_id) if visitor_id is not None else None
         if visitor is None:
             raise HTTPException(status_code=404, detail="Visitor not found")

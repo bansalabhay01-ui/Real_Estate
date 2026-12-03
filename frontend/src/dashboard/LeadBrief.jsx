@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { dayChoices } from "../components/ContactCapture";
-import { bookVisit, draftFollowUp, getBrief, sendOffer, sendVerdict } from "../lib/api";
+import { addVisit, clearVerdict, draftFollowUp, getBrief, sendOffer, sendVerdict } from "../lib/api";
 import { OFFER_NAMES } from "./describe";
 
 const URGENCY = {
@@ -156,7 +156,7 @@ function BookVisit({ visitorId, listingId, onBooked }) {
     setState("sending");
     setProblem(null);
     try {
-      await bookVisit({ visitor_id: visitorId, session_id: null, listing_id: listingId, day, slot, source: "dashboard" });
+      await addVisit({ visitor_id: visitorId, listing_id: listingId, day, slot });
       onBooked();
     } catch (error) {
       setProblem(error.message);
@@ -200,16 +200,17 @@ export function VerdictButtons({ visitorId, leadId, current, onSaved }) {
   const [problem, setProblem] = useState(null);
   const [note, setNote] = useState("");
 
-  async function save(label) {
+  async function attempt(work) {
     setProblem(null);
     try {
-      await sendVerdict({ visitor_id: visitorId, lead_id: leadId ?? null, label, note: note.trim() || null });
+      await work();
       setNote("");
       onSaved?.();
     } catch {
       setProblem("That verdict couldn't be saved. Try again.");
     }
   }
+  const save = (label) => attempt(() => sendVerdict({ visitor_id: visitorId, lead_id: leadId ?? null, label, note: note.trim() || null }));
 
   return (
     <div>
@@ -227,6 +228,11 @@ export function VerdictButtons({ visitorId, leadId, current, onSaved }) {
             {name}
           </button>
         ))}
+        {current && (
+          <button type="button" onClick={() => attempt(() => clearVerdict(visitorId))} className="px-2 py-1 text-sm font-medium text-blueprint underline underline-offset-2">
+            Clear
+          </button>
+        )}
       </div>
       <label className="sr-only" htmlFor={`verdict-note-${leadId ?? visitorId}`}>
         A note about this verdict
@@ -287,6 +293,7 @@ export default function LeadBrief({ detail, onChanged }) {
   const [open, setOpen] = useState(null); // followup | visit | null
   const score = visitor.score?.intent_score;
   const verdict = visitor.feedback?.label;
+  const known = JSON.stringify([visitor.profile, visits, leads.length]); // what the brief is written from, besides the score
 
   useEffect(() => {
     let cancelled = false;
@@ -298,7 +305,7 @@ export default function LeadBrief({ detail, onChanged }) {
     return () => {
       cancelled = true;
     };
-  }, [visitor.id, visitor.label, score, verdict, visits.length, leads.length]);
+  }, [visitor.id, visitor.label, score, verdict, known]);
 
   const hasContact = leads.some((lead) => lead.checks?.some((check) => check.check === "phone" && check.ok));
   const filteredOut = ["Bot", "Junk"].includes(visitor.label);

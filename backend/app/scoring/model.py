@@ -27,7 +27,7 @@ DEFAULT_THRESHOLDS = {"bot": 0.2, "review": 0.5}
 class HumanCheck:
     human_prob: float  # 0-1: how likely this is a real person
     contributions: dict[str, float]  # feature -> SHAP value in log-odds; positive pushes towards "bot"
-    source: str  # "model" or "fallback"
+    source: str  # "model", "fallback", or "sales" for a buyer added by hand (not checked)
     version: str
 
 

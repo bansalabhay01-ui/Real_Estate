@@ -18,18 +18,44 @@ UTCDateTime = Annotated[datetime, PlainSerializer(iso, return_type=str)]
 ClientId = Annotated[str, Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
 
 TEST_LABELS = ("genuine", "junk", "bot")  # what a tester link can mark a visit as
-LEAD_SOURCES = ("form", "assistant_offer", "chat")  # where an enquiry came from
+LEAD_SOURCES = ("form", "assistant_offer", "chat")  # where a visitor's enquiry came from
+SALES_SOURCE = "sales"  # an enquiry the sales team added by hand: a walk-in or a phone call
+
+
+def _storable(text: str) -> str:
+    """Without what a database or a JSON answer can't hold: NUL characters and halves of Unicode characters."""
+    return text.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
 
 
 def _clip(limit: int) -> AfterValidator:
-    """Cut long text instead of rejecting the whole request (a long page title shouldn't drop a batch).
-    NUL characters go too: Postgres can't store them."""
-    return AfterValidator(lambda value: value.replace("\x00", "")[:limit] if isinstance(value, str) else value)
+    """Cut long text instead of rejecting the whole request (a long page title shouldn't drop a batch)."""
+    return AfterValidator(lambda value: _storable(value)[:limit] if isinstance(value, str) else value)
 
 
 # Numbers from browsers are kept only when they fit their database column, so an odd value never loses a batch.
 BrowserTime = Annotated[int | None, AfterValidator(lambda value: value if value is not None and abs(value) < 2**53 else None)]
 Milliseconds = Annotated[int | None, Field(ge=0), AfterValidator(lambda value: None if value is None else min(value, 2_000_000_000))]
+RowId = Annotated[int, Field(ge=1, le=2**31 - 1)]  # an ID the database can hold
+
+_JSON_DEPTH, _JSON_ITEMS, _JSON_TEXT = 4, 60, 1000
+
+
+def tidy_json(value: Any, depth: int = 0) -> Any:
+    """What a browser put in `props` or `context`, made safe to store, score and show: no NaN, Infinity or numbers too big
+    for a calculation, no NUL characters, and not too long or too deep. Odd parts become null; the rest is kept."""
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value if abs(value) < 2**53 else None  # false for NaN and Infinity too
+    if isinstance(value, str):
+        return _storable(value)[:_JSON_TEXT]
+    if depth >= _JSON_DEPTH:
+        return None
+    if isinstance(value, list):
+        return [tidy_json(item, depth + 1) for item in value[:_JSON_ITEMS]]
+    if isinstance(value, dict):
+        return {_storable(str(key))[:100]: tidy_json(item, depth + 1) for key, item in list(value.items())[:_JSON_ITEMS]}
+    return None
 
 
 # ---------------------------------------------------------------- listings
@@ -53,6 +79,76 @@ class Listing(BaseModel):
     highlights: list[str] = []
     tags: list[str] = []
     description: str
+
+
+def _lines(items: int, length: int) -> AfterValidator:
+    """A list of short texts: trimmed, without blanks and repeats, and not too many."""
+
+    def tidy(values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        cleaned = [_storable(value).strip()[:length] for value in values]
+        return list(dict.fromkeys(value for value in cleaned if value))[:items]
+
+    return AfterValidator(tidy)
+
+
+def _needs_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = _storable(value).strip()
+    if not value:
+        raise ValueError("This can't be empty")
+    return value
+
+
+_Text = AfterValidator(_needs_text)
+
+
+class HomeIn(BaseModel):
+    """A home the sales team adds (POST /listings). Its ID comes from the city and is never used again."""
+
+    project: Annotated[str, Field(max_length=60), _Text]
+    city: Literal["Pune", "Bengaluru", "Hyderabad", "Mumbai", "Noida"]
+    locality: Annotated[str, Field(max_length=60), _Text]
+    bhk: int = Field(ge=1, le=6)
+    property_type: Literal["Apartment", "Villa", "Row house", "Penthouse"] = "Apartment"
+    price_inr: int = Field(ge=500_000, le=1_000_000_000)
+    area_sqft: int = Field(ge=100, le=50_000)
+    status: Literal["Ready to move", "Under construction"] = "Ready to move"
+    possession: Annotated[str, Field(max_length=30), _Text] = "Ready"
+    floor: Annotated[str | None, Field(max_length=30)] = None
+    facing: Annotated[str | None, Field(max_length=20)] = None
+    amenities: Annotated[list[str], _lines(15, 40)] = []
+    highlights: Annotated[list[str], _lines(8, 120)] = []
+    tags: Annotated[list[str], _lines(8, 30)] = []
+    description: Annotated[str, Field(max_length=1500), _Text]
+
+
+class HomeChange(BaseModel):
+    """PATCH /listings/{id}: only the fields that are sent change. null clears floor or facing. A home keeps its city, because
+    its ID starts with the city's code."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project: Annotated[str | None, Field(max_length=60), _Text] = None
+    locality: Annotated[str | None, Field(max_length=60), _Text] = None
+    bhk: Annotated[int | None, Field(ge=1, le=6)] = None
+    property_type: Literal["Apartment", "Villa", "Row house", "Penthouse"] | None = None
+    price_inr: Annotated[int | None, Field(ge=500_000, le=1_000_000_000)] = None
+    area_sqft: Annotated[int | None, Field(ge=100, le=50_000)] = None
+    status: Literal["Ready to move", "Under construction"] | None = None
+    possession: Annotated[str | None, Field(max_length=30), _Text] = None
+    floor: Annotated[str | None, Field(max_length=30)] = None
+    facing: Annotated[str | None, Field(max_length=20)] = None
+    amenities: Annotated[list[str] | None, _lines(15, 40)] = None
+    highlights: Annotated[list[str] | None, _lines(8, 120)] = None
+    tags: Annotated[list[str] | None, _lines(8, 30)] = None
+    description: Annotated[str | None, Field(max_length=1500), _Text] = None
+
+
+class HomeRemoved(BaseModel):
+    ok: bool = True
 
 
 # ---------------------------------------------------------------- tracking SDK -> POST /events
@@ -80,6 +176,11 @@ class ClientContext(BaseModel):
     test_label: str | None = None  # genuine / junk / bot
     tester: Annotated[str | None, _clip(40)] = None  # a tester code, not a name
 
+    @model_validator(mode="before")
+    @classmethod
+    def _tidy(cls, value: Any) -> Any:
+        return tidy_json(value) if isinstance(value, dict) else value
+
     @field_validator("test_label", mode="before")
     @classmethod
     def _known_test_label(cls, value: Any) -> str | None:
@@ -99,6 +200,11 @@ class EventIn(BaseModel):
     title: Annotated[str | None, _clip(300)] = None
     props: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("props")
+    @classmethod
+    def _tidy_props(cls, value: dict[str, Any]) -> dict[str, Any]:
+        return tidy_json(value)
+
     @field_validator("type")
     @classmethod
     def _normalise_type(cls, value: str) -> str:
@@ -111,7 +217,7 @@ class EventBatchIn(BaseModel):
     session_id: ClientId
     site: Annotated[str | None, _clip(100)] = None
     sdk_version: Annotated[str | None, _clip(20)] = None
-    sent_at: int | None = None  # browser clock when the batch was sent, ms since epoch
+    sent_at: BrowserTime = None  # browser clock when the batch was sent, ms since epoch
     context: ClientContext = Field(default_factory=ClientContext)
     events: list[EventIn] = Field(min_length=1, max_length=100)
 
@@ -341,6 +447,17 @@ class OtpResult(BaseModel):
     tries_left: int
 
 
+class LoginIn(BaseModel):
+    passcode: str = Field(min_length=1, max_length=200)
+
+
+class LoginOut(BaseModel):
+    """A dashboard session. The browser sends the token back as `Authorization: Bearer <token>`."""
+
+    token: str
+    expires_at: UTCDateTime
+
+
 class AccessOut(BaseModel):
     ok: bool = True
 
@@ -382,6 +499,59 @@ class LeadOut(BaseModel):
     phone_verified: bool | None = False  # the buyer entered the OTP
 
 
+# ---------------------------------------------------------------- enquiries, changed by the sales team
+
+LeadStatus = Literal["new", "contacted", "in_progress", "closed"]
+
+
+class ManualLeadIn(BaseModel):
+    """An enquiry the sales team adds by hand (POST /leads/manual): a walk-in, a phone call, a referral."""
+
+    visitor_id: ClientId | None = None  # for a visitor already on the dashboard; otherwise they get a record of their own
+    name: Annotated[str, Field(min_length=1), _clip(100)]
+    phone: Annotated[str, Field(min_length=1), _clip(32)]
+    email: Annotated[str | None, _clip(200)] = None
+    listing_id: Annotated[str | None, _clip(32)] = None
+    message: Annotated[str | None, _clip(2000)] = None
+    status: LeadStatus = "new"
+    consent: bool = False  # the buyer agreed to be contacted (DPDP Act 2023)
+
+
+class LeadChange(BaseModel):
+    """PATCH /leads/{id}: only the fields that are sent change. null clears email, message or listing_id."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str | None, _clip(100)] = None
+    phone: Annotated[str | None, _clip(32)] = None
+    email: Annotated[str | None, _clip(200)] = None
+    listing_id: Annotated[str | None, _clip(32)] = None
+    message: Annotated[str | None, _clip(2000)] = None
+    status: LeadStatus | None = None
+
+
+class LeadRemoved(BaseModel):
+    ok: bool = True
+    visitor_id: str
+    visitor_removed: bool  # nothing else was known about this buyer, so their record went too
+
+
+class BuyerDetailsIn(BaseModel):
+    """PATCH /visitors/{id}: what the sales team knows about a buyer. Only the fields that are sent change; null clears one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    city: Literal["Pune", "Bengaluru", "Hyderabad", "Mumbai", "Noida"] | None = None
+    locality: Annotated[str | None, _clip(60)] = None
+    bhk: Annotated[int | None, Field(ge=1, le=6)] = None
+    budget_min: Annotated[int | None, Field(ge=500_000, le=1_000_000_000)] = None  # INR: 5 lakh to 100 crore
+    budget_max: Annotated[int | None, Field(ge=500_000, le=1_000_000_000)] = None
+    timeline_months: Annotated[int | None, Field(ge=0, le=60)] = None
+    loan_needed: bool | None = None
+    purpose: Literal["own_use", "investment"] | None = None
+    language: Literal["en", "hinglish", "hi", "mr"] | None = None
+
+
 # ---------------------------------------------------------------- site visits -> POST /visits
 
 
@@ -408,6 +578,11 @@ class VisitUpdate(BaseModel):
     status: Literal["requested", "confirmed", "done", "cancelled"] | None = None
     day: date | None = None
     slot: Literal["morning", "afternoon", "evening"] | None = None
+    listing_id: Annotated[str | None, _clip(32)] = None
+
+
+class VisitRemoved(BaseModel):
+    ok: bool = True
 
 
 class VisitOut(BaseModel):
@@ -423,8 +598,8 @@ class VisitOut(BaseModel):
     slot: str
     status: str
     source: str
-    name: str | None = None  # from the visitor's enquiry
-    phone: str | None = None
+    name: str | None = None  # from the visitor's enquiry; only the dashboard gets it
+    phone: str | None = None  # only the dashboard gets it
     created_at: UTCDateTime
     confirmation: str | None = None  # a line for the visitor, in their language
 
@@ -519,7 +694,7 @@ class VisitorDetailOut(BaseModel):
 
 class FeedbackIn(BaseModel):
     visitor_id: ClientId | None = None
-    lead_id: int | None = None
+    lead_id: RowId | None = None
     label: Literal["genuine", "fake", "converted"]
     note: Annotated[str | None, _clip(1000)] = None
 

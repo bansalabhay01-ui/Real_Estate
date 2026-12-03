@@ -8,6 +8,7 @@ import Property from "./pages/Property";
 
 // The sales team's pages load only when they are opened, so the front page and the property site stay light.
 const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Homes = lazy(() => import("./pages/Homes"));
 const Analytics = lazy(() => import("./pages/Analytics"));
 
 function NotFound() {
@@ -39,6 +40,14 @@ export default function App() {
         element={
           <Suspense fallback={<p className="p-8 text-sm text-muted">Opening the dashboard...</p>}>
             <Dashboard />
+          </Suspense>
+        }
+      />
+      <Route
+        path="dashboard/homes"
+        element={
+          <Suspense fallback={<p className="p-8 text-sm text-muted">Opening the homes...</p>}>
+            <Homes />
           </Suspense>
         }
       />

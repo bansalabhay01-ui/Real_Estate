@@ -30,7 +30,7 @@ from langgraph.graph import END, START, StateGraph  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from ..db import SessionLocal  # noqa: E402
-from ..listings import all_listings, get_listing, monthly_emi  # noqa: E402
+from ..listings import all_listings, catalogue_version, get_listing, monthly_emi  # noqa: E402
 from ..models import ChatMessage, Visitor  # noqa: E402
 from ..schemas import ChatAction, ChatIn, ChatOut, EmiOut, Listing, VisitorOut  # noqa: E402
 from ..tracking import contact_lead_id, get_or_create_visitor, run_in_session, save_site_visit, visitor_out  # noqa: E402
@@ -135,7 +135,8 @@ _COMMON_FIRST_WORDS = {"green", "silver", "coral"}  # too ordinary to stand for 
 
 
 @lru_cache(maxsize=1)
-def _home_names() -> tuple[tuple[re.Pattern, str], ...]:
+def _home_names(_version: int) -> tuple[tuple[re.Pattern, str], ...]:
+    """Worked out again whenever the sales team changes a home (the catalogue's version goes up)."""
     firsts = Counter(item.project.split()[0].casefold() for item in all_listings())
     entries = []
     for item in all_listings():
@@ -149,7 +150,7 @@ def _home_names() -> tuple[tuple[re.Pattern, str], ...]:
 
 def find_home(text: str) -> str | None:
     """The listing a message names, by project or ID; the first one mentioned wins."""
-    hits = [(match.start(), listing_id) for pattern, listing_id in _home_names() if (match := pattern.search(text))]
+    hits = [(match.start(), listing_id) for pattern, listing_id in _home_names(catalogue_version()) if (match := pattern.search(text))]
     return min(hits)[1] if hits else None
 
 

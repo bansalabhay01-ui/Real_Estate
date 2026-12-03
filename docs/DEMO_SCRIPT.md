@@ -7,12 +7,13 @@ A 3-minute run sheet for two people: one **speaks** and one **drives** the lapto
 1. **Run everything on the presenting laptop.** The demo then doesn't depend on the venue's internet, and the real bot can run.
    Follow "Run it" in the README. Install the bot's packages once, from the repo root:
    `backend\.venv\Scripts\python -m pip install -r ml/requirements.txt` (Mac/Linux: `backend/.venv/bin/python`).
-2. **Start the backend on a clean database,** so old rehearsals don't show. From `backend/`:
-   - Windows PowerShell: `$env:DATABASE_URL="sqlite:///./demo_day.db"; .venv\Scripts\python -m uvicorn app.main:app`
-   - Mac or Linux: `DATABASE_URL=sqlite:///./demo_day.db .venv/bin/python -m uvicorn app.main:app`
+2. **Start the backend on a clean database,** so old rehearsals don't show, with a passcode you choose. From `backend/`:
+   - Windows PowerShell: `$env:DATABASE_URL="sqlite:///./demo_day.db"; $env:DASHBOARD_PASSCODE="your-own-passcode"; .venv\Scripts\python -m uvicorn app.main:app`
+   - Mac or Linux: `DATABASE_URL=sqlite:///./demo_day.db DASHBOARD_PASSCODE=your-own-passcode .venv/bin/python -m uvicorn app.main:app`
+   - Without `DASHBOARD_PASSCODE` (there or in `backend/.env`) the backend prints a temporary passcode when it starts.
 3. **Open two browser windows.**
    - Window A, a **private** window at http://localhost:5173, the LeadOps front page. This is the buyer.
-   - Window B, a normal window at http://localhost:5173/dashboard. This is the sales team.
+   - Window B, a normal window at http://localhost:5173/dashboard. This is the sales team. **Sign in now**, before anyone is watching.
 4. **Run the real bot now, before you go on stage.** In window B, choose **Stealth bot** and press **Run a real bot**. A browser
    window opens and the bot works for under a minute. Wait for its result line to appear under the buttons.
 5. **Prepare the room.** Zoom both windows to 125%, turn off notifications and plug in the charger.
@@ -43,6 +44,7 @@ Use a made-up phone number that starts with 6 to 9, never a real one. Numbers li
 
 | If this happens | Do this |
 |---|---|
+| The dashboard asks for the passcode again | Type it (the session lasts 12 hours, in one tab). If it says too many wrong passcodes, restart the backend: the count starts again. |
 | **Run a real bot** is greyed out or the window doesn't open | Skip it. Say what the bot does in one sentence, and that the engine caught all 15 runs of the team's three bots (`docs/RESULTS.md`). |
 | The buyer doesn't appear on the dashboard | Refresh window B. If it's still missing, check that window A's privacy banner was accepted. |
 | The buyer shows **Review** or **Cold** instead of Warm | Say that LeadOps is careful with short visits. After Simulate traffic, open a **Hot** visitor instead. |
@@ -58,6 +60,14 @@ that this test is the next step. Never quote the simulated numbers as real-world
 
 **Could it block a real buyer?** A likely junk visitor with high intent goes to Review for a person to check, and a salesperson's
 verdict always overrules the engine.
+
+**Who can open the dashboard?** Only someone with the passcode. Without one nothing loads: every dashboard route and the live feed refuse,
+and a missing passcode on the server locks the dashboard instead of opening it. Five wrong tries mean a 10-minute wait. Show it:
+open `/dashboard` in a private window.
+
+**Can the sales team change the data?** Yes: they can add, read, change and delete enquiries, site visits, buyer details, verdicts and
+homes. Show it in under a minute: **Homes**, **Add a home**, save, then open the property site: it is there, and the assistant
+suggests it. Remove it again afterwards.
 
 **How do you handle privacy?** Tracking waits for consent. Phone numbers and emails are masked before any text reaches an LLM.
 Personal data is removed after 180 days by default, and a visitor can be erased on request.

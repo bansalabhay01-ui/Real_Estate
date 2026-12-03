@@ -13,14 +13,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..ai.classify import classify
 from ..db import SessionLocal
 from ..models import ChatMessage, Event, Lead, Score, SiteVisit, Visitor, VisitSession
 from ..realtime import hub
-from ..schemas import VisitorOut
+from ..schemas import SALES_SOURCE, VisitorOut
 from ..tracking import list_leads, list_visitors, visitor_out
 from ..utils import utcnow
 from .combine import score_record
@@ -134,6 +134,8 @@ def classify_visitor(visitor_id: str, *, use_llm: bool = True) -> ScoreUpdate | 
     result = classify(texts, profile, use_llm=use_llm)  # may call the LLM: no database session is open
     with SessionLocal() as db:
         visitor = db.get(Visitor, visitor_id)
+        if visitor is None:  # erased during the LLM call
+            return None
         visitor.visitor_type = {**(result or {}), "text_hash": digest}
         db.commit()
     return score_safely(visitor_id)
@@ -206,7 +208,7 @@ def load_record(db: Session, visitor_id: str) -> dict | None:
             {
                 "session_id": lead.session_id, "listing_id": lead.listing_id, "name": lead.name, "phone": lead.phone,
                 "email": lead.email, "message": lead.message, "consent": lead.consent, "honeypot": lead.honeypot,
-                "form_fill_ms": lead.form_fill_ms, "ip": lead.ip, "phone_verified": bool(lead.phone_verified),
+                "form_fill_ms": lead.form_fill_ms, "ip": lead.ip, "phone_verified": bool(lead.phone_verified), "source": lead.source,
                 "client_ts": lead.client_ts if lead.client_ts is not None else _ms(lead.created_at),
             }
             for lead in leads
@@ -236,7 +238,10 @@ def network_counts(db: Session, record: dict, *, anchor: datetime) -> dict:
     phone_visitors = 0
     for key in {phone_digits(lead["phone"]) for lead in record["leads"]} - {""}:
         # Narrow the search with the last four digits, then compare the numbers digit by digit in Python.
-        rows = db.execute(select(Lead.visitor_id, Lead.phone).where(Lead.phone.like(f"%{key[-4:]}%"))).all()
+        # Enquiries added by the sales team aren't other visitors.
+        rows = db.execute(select(Lead.visitor_id, Lead.phone).where(
+            Lead.phone.like(f"%{key[-4:]}%"), or_(Lead.source.is_(None), Lead.source != SALES_SOURCE),
+        )).all()  # fmt: skip
         same = {visitor for visitor, phone in rows if phone_digits(phone) == key}
         phone_visitors = max(phone_visitors, len(same))
     return {"ip_visitors": ip_visitors, "phone_visitors": phone_visitors}

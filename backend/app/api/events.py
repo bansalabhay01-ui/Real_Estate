@@ -7,12 +7,10 @@ from pydantic import ValidationError
 from ..schemas import EventBatchIn, EventsAccepted
 from ..scoring.engine import publish, score_safely
 from ..scoring.nudge import next_offer
-from ..tracking import store_event_batch
+from ..tracking import reserved_id, store_event_batch
 from ..utils import client_ip
 
 router = APIRouter(tags=["events"])
-
-MAX_BATCH_BYTES = 256 * 1024
 
 
 @router.post("/events", response_model=EventsAccepted, response_model_exclude_none=True)
@@ -21,18 +19,16 @@ async def ingest_events(request: Request) -> EventsAccepted:
     offer for this visitor, it comes back in the response as `nudge`.
 
     The SDK sends the JSON as text/plain, so browsers skip the CORS preflight and navigator.sendBeacon works
-    when the page closes. That's why the body is parsed here rather than by FastAPI.
+    when the page closes. That's why the body is parsed here rather than by FastAPI. security.Guard limits its size.
     """
-    if int(request.headers.get("content-length") or 0) > MAX_BATCH_BYTES:
-        raise HTTPException(status_code=413, detail="Batch too large")
     body = await request.body()
-    if len(body) > MAX_BATCH_BYTES:
-        raise HTTPException(status_code=413, detail="Batch too large")
     try:
         batch = EventBatchIn.model_validate_json(body)
     except ValidationError as exc:
         detail = exc.errors(include_url=False, include_context=False, include_input=False)
         raise HTTPException(status_code=422, detail=detail) from None
+    if reserved_id(batch.visitor_id):
+        raise HTTPException(status_code=422, detail="That visitor ID is reserved")
 
     visitor = await run_in_threadpool(store_event_batch, batch, client_ip(request), request.headers.get("user-agent"))
     update = await run_in_threadpool(score_safely, batch.visitor_id)  # rules + model: a few milliseconds

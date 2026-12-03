@@ -592,3 +592,71 @@ No changes to the API, events or WebSocket messages. The SDK gains one optional,
   - with reduced motion on, nothing animates.
 - Part 3: a real stealth bot run through `/demo` is still labelled `Bot`. An old `/?lo_test=genuine` link lands on `/demo` and still marks the visit as a test session.
 - Parts 3 and 4: the buyer flow and the dashboard flow from the Week 3 checks work as before: assistant, offer, enquiry and OTP, Simulate traffic, the lead brief, verdicts, analytics.
+
+## Final check, security and CRUD plan (approved and built 3 Dec)
+The user said go on 3 Dec with the recommended choices: everything including homes, all five new files, the contract additions, then push and deploy.
+
+**Goal:** everything works for the presentation, nobody opens the dashboard without the passcode, and whoever has the passcode can add, read, change and delete records.
+
+### What the check found
+Checked on 3 Dec: every source file read, 262 backend tests (all pass), the frontend build, `npm audit` and `pip-audit` (nothing known), secrets in the code and git history (none), a 49-step walk through the whole app in a real browser, and a hostile-input probe.
+
+| # | Severity | Problem | Where |
+|---|---|---|---|
+| 1 | Critical | A missing passcode opened the dashboard instead of locking it | `auth.py` |
+| 2 | High | The demo script never set a passcode for the presenting laptop | `docs/DEMO_SCRIPT.md` |
+| 3 | High | Passcodes could be guessed without limit | 300 guesses in 0.5 seconds, none refused |
+| 4 | High | The passcode was written into the server's log, because the live feed sent it in its address | `useDashboardFeed.js` |
+| 5 | High | One odd number made scoring fail, so a bot that sent it was never labelled | `price_inr: 10^400` |
+| 6 | High | A visitor could block erasure and the daily clean-up by reusing another session ID | `DELETE /visitors/{id}` answered 500 |
+| 7 | Medium | Booking a visit gave the buyer's name and number to anyone holding that browser's anonymous ID | `POST /visits` |
+| 8 | Medium | Requests of any size were accepted | a 20 MB enquiry was saved |
+| 9 | Medium | Server errors (500) from huge IDs, an infinite EMI, half a Unicode character and Hindi digits in the OTP | probe and tests |
+| 10 | Medium | After Simulate traffic the dashboard page was 44,412 pixels tall, with Site visits and Enquiries at the bottom | browser walk |
+| 11 | Low | A changed passcode left an open dashboard saying "Offline" for ever; there was no way to lock it | `useDashboardFeed.js` |
+| 12 | Low | A slow dashboard connection could hold up visitors' requests | `realtime.py` |
+| 13 | Low | "Delete my data" could be undone by an event sent while it ran | `Privacy.jsx` |
+| 14 | Low | Lists stopped at the latest 50 visitors (200 when filtered), and kept showing visitors that had been cleared | `useDashboardFeed.js` |
+
+### Part 1: Lock the dashboard
+- A missing passcode **locks** the dashboard. On a laptop the backend then makes a temporary one for that run and prints it in its terminal.
+- Signing in exchanges the passcode for a session that lasts 12 hours, so the passcode itself is neither kept in the browser nor sent with every request. A **Lock** button ends it.
+- Five wrong tries from one address mean a 10-minute wait for new sign-ins. Dashboards already open are not affected.
+- The live feed sends the session in the WebSocket handshake, not in the address.
+- Security headers on the API and a content security policy on the site.
+
+### Part 2: Fix the rest of the table
+Clean odd numbers on the way in; keep a session with its own visitor; make erasure safe; limit request sizes; hide contact details from public answers; page the dashboard's tables.
+
+### Part 3: CRUD, only with the passcode
+| Record | Create | Read | Update | Delete |
+|---|---|---|---|---|
+| Enquiries | add a walk-in or phone enquiry | yes | name, number, email, home, message, status | yes |
+| Site visits | add for any buyer | yes | home, day, time, status | yes |
+| Visitors | by tracking, or with an added enquiry | yes | buyer details | yes |
+| Sales verdicts | yes | yes | yes | clear |
+| Homes | add a home | yes | every detail | remove |
+
+Every change rescores the visitor and reaches open dashboards at once. An enquiry added by sales is not mistaken for a bot, and never joins the training data.
+
+### Part 4: Checks, documents, deploy
+Tests for every new route (with and without the passcode), the browser walk again, `docs/CONTRACTS.md`, `README.md`, `docs/DEPLOY.md`, `docs/DEMO_SCRIPT.md`, then the deploy if approved.
+
+### Contract additions
+- `POST /auth/login` (`{passcode}` gives `{token, expires_at}`). Dashboard routes take `Authorization: Bearer <token>`, or `X-LeadOps-Passcode` as before.
+- **Change:** the WebSocket takes the session in its subprotocol instead of `?passcode=`.
+- `POST /leads/manual`, `PATCH /leads/{id}`, `DELETE /leads/{id}`, `DELETE /visits/{id}`, `PATCH /visitors/{id}`, `DELETE /visitors/{id}/verdict`, `POST /listings`, `PATCH /listings/{id}`, `DELETE /listings/{id}`.
+- WebSocket messages `lead_updated`, `lead_deleted`, `visit_deleted`. Lead `status` is `new`, `contacted`, `in_progress` or `closed`; `source` can be `sales`.
+- `POST /visits` gives `name` and `phone` only to the dashboard.
+
+### New files
+| File | What it's for |
+|---|---|
+| `backend/app/security.py` | request-size limit, security headers, limit on wrong passcodes |
+| `backend/tests/test_security.py` | tests for the lock, the guess limit and hostile input |
+| `backend/tests/test_crud.py` | tests for adding, changing and deleting records |
+| `frontend/src/dashboard/Records.jsx` | the add, edit and delete windows on the dashboard |
+| `frontend/src/pages/Homes.jsx` | the Homes page for the sales team |
+
+### New packages
+None.

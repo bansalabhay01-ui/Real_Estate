@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from ..config import BACKEND_DIR
+from ..schemas import SALES_SOURCE
 
 CERTAIN, STRONG = "certain", "strong"
 BOT, JUNK = "bot", "junk"
@@ -211,6 +212,7 @@ def evaluate(record: dict, features: dict) -> list[Signal]:
     signals: list[Signal] = []
     add = signals.append
     leads = record.get("leads") or []
+    sent = [lead for lead in leads if lead.get("source") != SALES_SOURCE]  # not the ones the sales team typed in
 
     # ---- bot: certain
     if features.get("honeypot"):
@@ -223,7 +225,7 @@ def evaluate(record: dict, features: dict) -> list[Signal]:
         add(Signal("no_user_agent", BOT, CERTAIN, "Sent no user agent, which every real browser does"))
 
     # ---- bot: strong
-    fills = [lead.get("form_fill_ms") for lead in leads if lead.get("form_fill_ms") is not None]
+    fills = [lead.get("form_fill_ms") for lead in sent if lead.get("form_fill_ms") is not None]
     if fills and min(fills) < FAST_FORM_MS:
         fastest = min(fills)
         detail = "without typing anything" if fastest == 0 else f"{_seconds(fastest)} after first touching it"
@@ -233,7 +235,7 @@ def evaluate(record: dict, features: dict) -> list[Signal]:
         add(Signal("scripted_clicks", BOT, STRONG, f"{count} click{'s were' if count > 1 else ' was'} made by a script, none by a person"))
     if features.get("fast_pages", 0) >= SCRAPE_PAGES:
         add(Signal("scraping", BOT, STRONG, f"Opened {int(features['fast_pages'])} pages, spending under 2 seconds on each"))
-    if leads and features.get("page_views", 0) == 0:
+    if sent and features.get("page_views", 0) == 0:
         add(Signal("no_browsing_enquiry", BOT, STRONG,
                    "Sent an enquiry without loading a single page (posted straight to the API, or the script was blocked)"))
 
