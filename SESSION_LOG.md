@@ -7,7 +7,7 @@ _Last updated: 2026-12-03_
 
 - **Phase:** built, checked end to end and being presented on 4 Dec. Everything in `LEADOPS_PLAN.md` that can be built is built. The site runs at https://leadops-henna.vercel.app (backend https://leadops-api-pudl.onrender.com, database on Neon).
 - **Done:** Weeks 1 to 4 (demo property site, tracking SDK, FastAPI backend, the assistant in four languages, the scoring engine with LightGBM and SHAP, the live dashboard, Simulate traffic and real bots, the smart engagement trigger, lead brief and follow-ups, verdicts and learning from them, privacy, analytics, deploy files, measured results, pitch deck), the masal.ai-style redesign and the first deploy. On 3 Dec a full check before the presentation: the dashboard is locked unless somebody signs in, 14 problems fixed, and the sales team can add, read, change and delete enquiries, site visits, buyer details, verdicts and homes ("Final check, security and CRUD plan" in `LEADOPS_PLAN.md`). 439 tests pass (419 of them also on Postgres), and an 86-step browser walk passes on the production build.
-- **Next:** put the 3 Dec version live on Render and Vercel and check it there (`docs/DEPLOY.md`). Only the team can do these: 30 to 50 real test sessions through tester links, then `ml/evaluate.py` and the Impact slide; one check with a real LLM key; the demo video and rehearsals (`docs/DEMO_SCRIPT.md`).
+- **Next:** put the 3 Dec version of the site live on Vercel (the backend is live on Render) and check it signed in (`docs/DEPLOY.md`). Only the team can do these: 30 to 50 real test sessions through tester links, then `ml/evaluate.py` and the Impact slide; one check with a real LLM key; the demo video and rehearsals (`docs/DEMO_SCRIPT.md`).
 - **Blocked:** the LLM features haven't been tried with a real API key (the user hasn't approved spending it); template mode and the keyword rules work, and Claude's request shape matches the API reference.
 - **Code:** https://github.com/bansalabhay01-ui/Real_Estate (branch `main`)
 
@@ -26,10 +26,10 @@ _Last updated: 2026-12-03_
 - **Documents:** `docs/CONTRACTS.md`, `README.md` (with new screenshots), `docs/ARCHITECTURE.md`, `docs/DEPLOY.md`, `docs/DEMO_SCRIPT.md`, `CLAUDE.md`, `backend/.env.example`.
 - **Checked after:** 419 tests pass (157 more; `test_security.py` goes through every route the API has and fails if one is left open) on SQLite and on a real Postgres 16; the 86-step browser walk passes on the development server, on the production build with the content security policy, and on Postgres; the three real bots are labelled Bot, the stealth bot by the model alone; Simulate traffic sorted 200/200, 30/30 and 20/20; the new code starts on copies of older databases.
 
-- **Deploy, backend:** the new code is live on Render since 17:58 and locked (checked: all 29 dashboard routes and the live feed refuse). Render has no passcode yet, so nobody can sign in. The server now accepts small slips in the variable's name or value (`read_passcode` in `config.py`) and `/health` says why it has none (`dashboard_passcode_problem`); 20 tests.
+- **Deploy, backend:** live on Render and locked since 17:58, with a passcode since 18:37 (the variable had a small slip in it; `read_passcode` in `config.py` now accepts those, and `/health` says why there is none in `dashboard_passcode_problem`; 20 tests). Checked live: all 29 dashboard routes and the live feed refuse without a session, a wrong passcode and a made-up session are refused, a 400 KB request is refused, visitors' events, chat, enquiry, visit and Delete my data work, and no name or number comes back. The test visitor was erased. Signing in wasn't tested live, because only the user has the passcode; it was tested with the same code on Postgres.
 
 **Next**
-- Deploy on Render, then Vercel, and run the checklist in `docs/DEPLOY.md`. `/health` must say `"dashboard_passcode_set": true`.
+- Deploy the site on Vercel (`npx vercel deploy --prod` from `frontend/`): until then it serves the 23 Nov version, whose sign-in doesn't fit the new backend. Then run the checklist in `docs/DEPLOY.md`, signed in.
 
 **Notes**
 - The frontend and the backend must be deployed together: the new sign-in needs `POST /auth/login`.
