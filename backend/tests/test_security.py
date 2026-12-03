@@ -14,7 +14,7 @@ from app import auth
 from app import security as security_module
 from app.api import demo as demo_module
 from app.api.chat import MESSAGES_PER_IP
-from app.config import settings
+from app.config import read_passcode, settings
 from app.db import SessionLocal
 from app.main import app
 from app.models import Event, Feedback, Lead, Visitor, VisitSession
@@ -541,3 +541,51 @@ def test_a_short_passcode_gets_a_warning(monkeypatch, caplog):
     with caplog.at_level("WARNING", logger="uvicorn.error"):
         auth.announce()
     assert "at least 12 characters" in caplog.text and "leadops\"" not in caplog.text
+
+
+# ---------------------------------------------------------------- typed by hand into a hosting service
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("DASHBOARD_PASSCODE", "drift-pearl-1"),
+        ("DASHBOARD_PASSCODE", "  drift-pearl-1\n"),
+        ("DASHBOARD_PASSCODE", '"drift-pearl-1"'),
+        ("DASHBOARD_PASSCODE", "'drift-pearl-1'"),
+        ("DASHBOARD_PASSCODE", "DASHBOARD_PASSCODE=drift-pearl-1"),
+        ("dashboard_passcode", "drift-pearl-1"),
+        ("Dashboard Passcode", "drift-pearl-1"),
+        (" DASHBOARD-PASSCODE ", "drift-pearl-1"),
+        ("DASHBOARD_PASSKEY", "drift-pearl-1"),
+        ("DASHBOARD_PASS_KEY", "drift-pearl-1"),
+        ("DASHBOARD_PASSWORD", "drift-pearl-1"),
+        ("PASSCODE", "drift-pearl-1"),
+        ("PASSKEY", "drift-pearl-1"),
+    ],
+)
+def test_a_small_slip_does_not_lock_the_team_out(name, value):
+    assert read_passcode({"PATH": "/bin", name: value}) == ("drift-pearl-1", "")
+
+
+@pytest.mark.parametrize(
+    ("environ", "problem"),
+    [({}, "missing"), ({"PASSWORD": "x"}, "missing"), ({"DATABASE_URL": "postgresql://u:p@h/d"}, "missing"), ({"DASHBOARD_PASSCODE": "   "}, "empty"), ({"DASHBOARD_PASSCODE": '""'}, "empty")],
+)
+def test_what_is_wrong_is_said(environ, problem):
+    assert read_passcode(environ) == ("", problem)
+
+
+def test_the_right_name_wins_and_the_passcode_keeps_its_own_characters():
+    assert read_passcode({"PASSKEY": "other", "DASHBOARD_PASSCODE": "right one"}) == ("right one", "")
+    assert read_passcode({"DASHBOARD_PASSCODE": "a=b=c"}) == ("a=b=c", "")  # an equals sign is part of it
+    assert read_passcode({"DASHBOARD_PASSCODE": 'say "hi"'}) == ('say "hi"', "")
+
+
+def test_render_says_why_it_is_locked(no_passcode, monkeypatch, caplog):
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("SOME_PASS_NAME", "top-secret-value")
+    auth.settings.dashboard_passcode_problem = "missing"
+    with caplog.at_level("WARNING", logger="uvicorn.error"):
+        auth.announce()
+    assert "it is missing" in caplog.text and "SOME_PASS_NAME" in caplog.text and "top-secret-value" not in caplog.text

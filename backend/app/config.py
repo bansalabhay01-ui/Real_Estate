@@ -4,6 +4,8 @@ Real environment variables win over backend/.env, so a deployment (or a test run
 """
 
 import os
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,6 +38,37 @@ def _env(name: str, default: str = "") -> str:
     return (os.getenv(name) or default).strip()
 
 
+_PASSCODE_NAMES = ("DASHBOARDPASSCODE", "DASHBOARDPASSKEY", "DASHBOARDPASSWORD", "DASHBOARDPASSPHRASE", "PASSCODE", "PASSKEY")
+
+
+def _letters(name: str) -> str:
+    return re.sub("[^A-Z]", "", name.upper())
+
+
+def _typed_value(raw: str) -> str:
+    """Without quotes around it, and without the name if the whole NAME=value was pasted as the value."""
+    value = raw.strip()
+    name, equals, rest = value.partition("=")
+    if equals and _letters(name) in _PASSCODE_NAMES:
+        value = rest.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1].strip()
+    return value
+
+
+def read_passcode(environ: Mapping[str, str]) -> tuple[str, str]:
+    """(the dashboard passcode, what is wrong: "", "missing" or "empty").
+
+    The right name is DASHBOARD_PASSCODE. It is typed by hand into a hosting service, so a small slip doesn't lock the sales
+    team out: lower case, a space or dash, PASSKEY or PASSWORD, quotes, or NAME=value pasted as the value."""
+    found: dict[str, str] = {}
+    for name, raw in environ.items():
+        if _letters(name) in _PASSCODE_NAMES:
+            found[_letters(name)] = _typed_value(raw) or found.get(_letters(name), "")
+    passcode = next((found[name] for name in _PASSCODE_NAMES if found.get(name)), "")
+    return passcode, "" if passcode else "empty" if found else "missing"
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str
@@ -47,6 +80,7 @@ class Settings:
     groq_api_key: str
     llm_daily_limit: int  # LLM calls allowed in any 24 hours, so a flood of chat messages can't run up the bill; 0: no limit
     dashboard_passcode: str  # empty: the dashboard stays locked (auth.py)
+    dashboard_passcode_problem: str  # why it is empty: "missing" or "empty"
     retention_days: int  # personal data older than this is removed; 0 keeps it
 
 
@@ -66,6 +100,7 @@ settings = Settings(
     gemini_api_key=_env("GEMINI_API_KEY"),
     groq_api_key=_env("GROQ_API_KEY"),
     llm_daily_limit=_whole_number("LLM_DAILY_LIMIT", 1000),
-    dashboard_passcode=_env("DASHBOARD_PASSCODE"),
+    dashboard_passcode=read_passcode(os.environ)[0],
+    dashboard_passcode_problem=read_passcode(os.environ)[1],
     retention_days=_whole_number("RETENTION_DAYS", 180),
 )

@@ -104,5 +104,6 @@ bot, run the backend and the site on the presenter's laptop.
   `/health` into `C:/Program Files/Git/health`, and Render never marks the deploy live.
 - **Limit who can call the API:** `CORS_ORIGINS` is `*` because the tracking script is meant to run on any website. Dashboard
   routes need a session or the passcode either way.
-- **If you can't sign in:** check `/health`. `"dashboard_passcode_set": false` means that `DASHBOARD_PASSCODE` is missing in Render. A
-  message about too many wrong passcodes means a 10-minute wait, or a restart of the service (**Manual Deploy**, **Restart service**).
+- **If you can't sign in:** check `/health`. With `"dashboard_passcode_set": false`, `"dashboard_passcode_problem"` says why: `"missing"`
+  (Render has no `DASHBOARD_PASSCODE`: add it under **Environment** of `leadops-api`, then **Save, rebuild, and deploy**, because "Save
+  only" doesn't restart the service) or `"empty"` (it is there without a value). Render's **Logs** name the variables it sees. A message about too many wrong passcodes means a 10-minute wait, or a restart of the service (**Manual Deploy**, **Restart service**).

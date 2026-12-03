@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import logging
+import os
 import secrets
 import time
 from datetime import UTC, datetime
@@ -55,7 +56,9 @@ def announce() -> None:
     """Said once at startup, so a missing or weak passcode is never a surprise."""
     if not settings.dashboard_passcode:
         if on_render():
-            log.warning("The dashboard is locked: set DASHBOARD_PASSCODE to let the sales team sign in.")
+            similar = sorted(name for name in os.environ if "PASS" in name.upper())
+            log.warning("The dashboard is locked: set DASHBOARD_PASSCODE to let the sales team sign in (it is %s; variables here with PASS in "
+                        "their name: %s).", settings.dashboard_passcode_problem, ", ".join(similar) or "none")  # fmt: skip
         else:
             log.warning("DASHBOARD_PASSCODE is not set. The dashboard's passcode for this run: %s", current_passcode())
     elif len(settings.dashboard_passcode) < WEAK_PASSCODE:

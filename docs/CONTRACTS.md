@@ -226,7 +226,7 @@ is outside the next 60 days, `404` for an unknown home.
 | `DELETE /demo/simulated` | remove the visitors the button made (IDs starting `sim-`): `{"ok": true, "removed": 250}` | B |
 | `POST /demo/bot` | `{kind: "naive" / "stealth" / "scraper", site, headed}`: run one real Playwright bot on the backend's laptop. `501` where Playwright isn't installed, `422` for a site outside this laptop's network | B |
 | `GET /sdk/leadops.js` | the tracking script | A |
-| `GET /health` | `{status, llm, listings, model, retention_days, dashboard_locked, dashboard_passcode_set}`; `model` is the scoring model's version, or `fallback`. `dashboard_locked` is always `true` | B |
+| `GET /health` | `{status, llm, listings, model, retention_days, dashboard_locked, dashboard_passcode_set, dashboard_passcode_problem}`; `model` is the scoring model's version, or `fallback`. `dashboard_locked` is always `true`; the problem is `missing`, `empty` or `null` | B |
 
 **Dashboard passcode.** The dashboard is always locked. Its routes need a session from `POST /auth/login` as
 `Authorization: Bearer <token>`, or, for scripts, the passcode itself in `X-LeadOps-Passcode` (`401` otherwise). They are: `/stats`,

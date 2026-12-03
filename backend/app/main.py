@@ -75,4 +75,5 @@ def health() -> dict:
         "retention_days": settings.retention_days,
         "dashboard_locked": True,  # always: without a passcode nobody can sign in
         "dashboard_passcode_set": bool(settings.dashboard_passcode),
+        "dashboard_passcode_problem": settings.dashboard_passcode_problem or None,  # "missing" or "empty"
     }
