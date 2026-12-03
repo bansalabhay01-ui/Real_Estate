@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
-
+# Folder paths worked out from this file's location, so they're correct whichever folder the server is started from.
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = BACKEND_DIR.parent
 
@@ -90,7 +90,7 @@ def _whole_number(name: str, default: int) -> int:
     except ValueError:
         return default
 
-
+# Read once when the server starts; every other module imports this one object.
 settings = Settings(
     database_url=_database_url(_env("DATABASE_URL", "sqlite:///./leadops.db")),
     cors_origins=[origin.strip() for origin in _env("CORS_ORIGINS", "*").split(",") if origin.strip()],
