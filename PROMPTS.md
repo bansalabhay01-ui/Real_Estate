@@ -709,3 +709,7 @@ Every prompt typed to Claude Code in this project is added below automatically, 
 ### 2026-12-03 18:28 · bansalabhay01-ui
 
 > i have deploy save and rebuild again but now also its showing false in dashboard passcode
+
+### 2026-12-03 18:42 · bansalabhay01-ui
+
+> i have deployed the project the dashboard passcode is **** showing true but the analytics is showing The analytics couldn't load. Check that the API is running. this what to do next

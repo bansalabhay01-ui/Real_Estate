@@ -33,7 +33,8 @@ Neither service deploys by itself when `main` changes, because neither is connec
 - **Backend:** in Render, open `leadops-api` and choose **Manual Deploy**, then **Deploy latest commit**. With the
   [Render CLI](https://render.com/docs/cli): `render deploys create <service ID> --wait` (`render services` shows the ID).
 - **Site:** from `frontend/`, run `npx vercel login` and `npx vercel link --yes --project leadops` once on your computer,
-  then `npx vercel deploy --prod` for each release.
+  then `npx vercel deploy --prod` for each release. The "Redeploy" button on Vercel's website rebuilds the old version.
+- Deploy both when the sign-in or the routes changed, the backend first.
 - To deploy on every push instead, connect the GitHub repository in each service's settings (for Vercel,
   `npx vercel git connect`).
 

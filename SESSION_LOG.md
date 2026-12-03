@@ -7,7 +7,7 @@ _Last updated: 2026-12-03_
 
 - **Phase:** built, checked end to end and being presented on 4 Dec. Everything in `LEADOPS_PLAN.md` that can be built is built. The site runs at https://leadops-henna.vercel.app (backend https://leadops-api-pudl.onrender.com, database on Neon).
 - **Done:** Weeks 1 to 4 (demo property site, tracking SDK, FastAPI backend, the assistant in four languages, the scoring engine with LightGBM and SHAP, the live dashboard, Simulate traffic and real bots, the smart engagement trigger, lead brief and follow-ups, verdicts and learning from them, privacy, analytics, deploy files, measured results, pitch deck), the masal.ai-style redesign and the first deploy. On 3 Dec a full check before the presentation: the dashboard is locked unless somebody signs in, 14 problems fixed, and the sales team can add, read, change and delete enquiries, site visits, buyer details, verdicts and homes ("Final check, security and CRUD plan" in `LEADOPS_PLAN.md`). 439 tests pass (419 of them also on Postgres), and an 86-step browser walk passes on the production build.
-- **Next:** put the 3 Dec version of the site live on Vercel (the backend is live on Render) and check it signed in (`docs/DEPLOY.md`). Only the team can do these: 30 to 50 real test sessions through tester links, then `ml/evaluate.py` and the Impact slide; one check with a real LLM key; the demo video and rehearsals (`docs/DEMO_SCRIPT.md`).
+- **Next (only the team can do these):** sign in on the live site and go once through the signed-in steps of the checklist in `docs/DEPLOY.md`; 30 to 50 real test sessions through tester links, then `ml/evaluate.py` and the Impact slide; one check with a real LLM key; the demo video and rehearsals (`docs/DEMO_SCRIPT.md`).
 - **Blocked:** the LLM features haven't been tried with a real API key (the user hasn't approved spending it); template mode and the keyword rules work, and Claude's request shape matches the API reference.
 - **Code:** https://github.com/bansalabhay01-ui/Real_Estate (branch `main`)
 
@@ -28,11 +28,16 @@ _Last updated: 2026-12-03_
 
 - **Deploy, backend:** live on Render and locked since 17:58, with a passcode since 18:37 (the variable had a small slip in it; `read_passcode` in `config.py` now accepts those, and `/health` says why there is none in `dashboard_passcode_problem`; 20 tests). Checked live: all 29 dashboard routes and the live feed refuse without a session, a wrong passcode and a made-up session are refused, a 400 KB request is refused, visitors' events, chat, enquiry, visit and Delete my data work, and no name or number comes back. The test visitor was erased. Signing in wasn't tested live, because only the user has the passcode; it was tested with the same code on Postgres.
 
+- **Deploy, site:** the user ran `npx vercel deploy --prod` (deployment `dpl_7fkmj4G9oHahyZTrR2pBXTpKok95`), live at 19:00. Checked live without the passcode: 20 of 20 API and header checks, and 26 of 26 in headless Edge on desktop and phone (front page, 18 homes, floor plan, assistant in English and Hinglish, nothing tracked before consent or after Decline, the dashboard pages show only the passcode form and ask the API for nothing, a made-up session is thrown out, the content security policy blocks nothing the site needs).
+
 **Next**
-- Deploy the site on Vercel (`npx vercel deploy --prod` from `frontend/`): until then it serves the 23 Nov version, whose sign-in doesn't fit the new backend. Then run the checklist in `docs/DEPLOY.md`, signed in.
+- The user signs in on the live site and tries add, edit and delete once. The signed-in part was tested on Postgres with the production build, not on the live site, because only the user has the passcode.
 
 **Notes**
 - The frontend and the backend must be deployed together: the new sign-in needs `POST /auth/login`.
+- Claude's auto mode refuses the Render and Vercel command-line tools. The user deploys the backend on Render's website (Manual Deploy, Deploy latest commit) and the site by typing `! npx --yes vercel deploy --prod --yes --cwd "C:/Users/91700/OneDrive/Desktop/real_estate/frontend"`. The "Redeploy" button on Vercel's website rebuilds the old version.
+- Old site with the new backend: after five wrong passcodes (429) the old sign-in opened an empty dashboard ("The analytics couldn't load"). The new site says how long to wait.
+- The live dashboard had no passcode until the new code went live at 17:58 on 3 Dec, so it was open. Its 8 visitors and 5 enquiries should be treated as seen by others.
 - The backend takes about 15 seconds to be ready on the presenting laptop. Sign in to the dashboard before going on stage.
 - Known limits, on purpose: one shared passcode (a change isn't linked to a person), no flood limit on events and enquiries (the 23 Nov decision), the OTP is still mocked.
 - With `X-Content-Type-Options: nosniff` on `/events`, browsers cut the connection of the page-close beacon, which prints tracebacks on Windows; that one route goes without the header (`security.py`).
