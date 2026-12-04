@@ -6,6 +6,7 @@ A short diary of LeadOps work sessions, newest first. Claude saves each session 
 _Last updated: 2026-12-04_
 
 - **Phase:** built, checked end to end and being presented on 4 Dec. Everything in `LEADOPS_PLAN.md` that can be built is built. The site runs at https://leadops-henna.vercel.app (backend https://leadops-api-pudl.onrender.com, database on Neon).
+- **Presentation (4 Dec):** a new five-speaker deck and speaker kit are in `Desktop\LeadOps_presentation\` on the presenting laptop, not in the repo. The run sheet is `docs/DEMO_SCRIPT.md`.
 - **Done:** Weeks 1 to 4 (demo property site, tracking SDK, FastAPI backend, the assistant in four languages, the scoring engine with LightGBM and SHAP, the live dashboard, Simulate traffic and real bots, the smart engagement trigger, lead brief and follow-ups, verdicts and learning from them, privacy, analytics, deploy files, measured results, pitch deck), the masal.ai-style redesign and the first deploy. On 3 Dec a full check before the presentation: the dashboard is locked unless somebody signs in, 14 problems fixed, and the sales team can add, read, change and delete enquiries, site visits, buyer details, verdicts and homes ("Final check, security and CRUD plan" in `LEADOPS_PLAN.md`). 439 tests pass (419 of them also on Postgres), and an 86-step browser walk passes on the production build.
 - **Next (only the team can do these):** sign in on the live site and go once through the signed-in steps of the checklist in `docs/DEPLOY.md`; 30 to 50 real test sessions through tester links, then `ml/evaluate.py` and the Impact slide; one check with a real LLM key; the demo video and rehearsals (`docs/DEMO_SCRIPT.md`).
 - **Blocked:** the LLM features haven't been tried with a real API key (the user hasn't approved spending it); template mode and the keyword rules work, and Claude's request shape matches the API reference.
@@ -19,8 +20,15 @@ _Last updated: 2026-12-04_
 - The site's footer says "a team of five" (`frontend/src/landing/Closing.jsx`). It goes live with the next Vercel deploy.
 - Two new settings, `LLM_TIMEOUT_SECONDS` (default 15) and `LLM_RETRIES` (default 1), in `config.py`, `ai/llm_client.py` and `.env.example`. A chat message makes two LLM calls, so on weak Wi-Fi the defaults can mean a minute of waiting; a live demo uses 8 and 0, and templates answer instead.
 - Checked: 440 tests pass (1 new) and the frontend builds.
+- A new five-speaker presentation: a deck (13 slides, 10 hidden backups, scripts in the notes) and a speaker kit (one page per speaker, demo run sheet, questions and answers). Both are kept outside the repo, in `Desktop\LeadOps_presentation\`, because the repo is public. `docs/LeadOps_pitch.pptx` is still the old deck.
+- `docs/DEMO_SCRIPT.md` rewritten: browsers at 100% zoom (not 125%), the buyer ends Hot (85 points), the broker step and the new click order.
+- Checked on a throwaway database without an LLM key: the stealth bot is labelled Bot, a broker's enquiry Junk, Simulate traffic sorts 200/200, 30/30 and 20/20, and the buyer's path goes from Warm (60) to Hot (85). Every click of the run sheet was tried in headless Edge at 1366 by 768.
+
+**Next**
+- A Claude key in `backend/.env`, then one check of the assistant; real test sessions and `ml/evaluate.py`; the footer redeploy; rehearsals.
 
 **Notes**
+- The laptop's Modern Standby pauses anything left running: keep it plugged in with sleep off on the day.
 - Scored the buyer's path of the demo with the real engine: with the filters, two homes, the EMI, the floor plan and a booked visit the buyer ends Hot with 85 points. Mouse jumps of about 70 pixels a step make the human check say Bot whatever the intent, so the presenter moves the mouse slowly.
 
 ---
