@@ -26,7 +26,6 @@ DEFAULT_MODELS = {
     "gemini": "gemini-flash-latest",
     "groq": "llama-3.3-70b-versatile",
 }
-TIMEOUT_SECONDS = 15.0  # chat should fall back to a template quickly rather than keep a visitor waiting
 
 # Claude models that take output_config.effort (older models reject it).
 _EFFORT_MODEL_PREFIXES = (
@@ -112,8 +111,9 @@ class LLMClient:
 
     def _claude(self, system: str, messages: list[dict[str, str]], *, json_schema: dict | None = None) -> str:
         if self._claude_client is None:
+            # Chat should fall back to a template quickly rather than keep a visitor waiting.
             self._claude_client = anthropic.Anthropic(
-                api_key=settings.anthropic_api_key, timeout=TIMEOUT_SECONDS, max_retries=1
+                api_key=settings.anthropic_api_key, timeout=float(settings.llm_timeout_seconds), max_retries=settings.llm_retries
             )
         params: dict = {"model": self.model, "max_tokens": 16000, "system": system, "messages": messages}
         output_config: dict = {}
@@ -190,7 +190,7 @@ class LLMClient:
     @staticmethod
     def _post(name: str, url: str, body: dict, headers: dict[str, str]) -> dict:
         try:
-            response = httpx.post(url, json=body, headers=headers, timeout=TIMEOUT_SECONDS)
+            response = httpx.post(url, json=body, headers=headers, timeout=float(settings.llm_timeout_seconds))
         except httpx.HTTPError as exc:
             raise LLMError(f"Could not reach {name} ({exc.__class__.__name__})") from exc
         if response.status_code >= 400:

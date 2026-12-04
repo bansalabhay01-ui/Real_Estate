@@ -3,13 +3,25 @@
 A short diary of LeadOps work sessions, newest first. Claude saves each session by itself: whenever a piece of work is finished, and at the start of the next session if the last one wasn't saved. Each save updates this file, commits, and pushes to GitHub.
 
 ## Current status
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-04_
 
 - **Phase:** built, checked end to end and being presented on 4 Dec. Everything in `LEADOPS_PLAN.md` that can be built is built. The site runs at https://leadops-henna.vercel.app (backend https://leadops-api-pudl.onrender.com, database on Neon).
 - **Done:** Weeks 1 to 4 (demo property site, tracking SDK, FastAPI backend, the assistant in four languages, the scoring engine with LightGBM and SHAP, the live dashboard, Simulate traffic and real bots, the smart engagement trigger, lead brief and follow-ups, verdicts and learning from them, privacy, analytics, deploy files, measured results, pitch deck), the masal.ai-style redesign and the first deploy. On 3 Dec a full check before the presentation: the dashboard is locked unless somebody signs in, 14 problems fixed, and the sales team can add, read, change and delete enquiries, site visits, buyer details, verdicts and homes ("Final check, security and CRUD plan" in `LEADOPS_PLAN.md`). 439 tests pass (419 of them also on Postgres), and an 86-step browser walk passes on the production build.
 - **Next (only the team can do these):** sign in on the live site and go once through the signed-in steps of the checklist in `docs/DEPLOY.md`; 30 to 50 real test sessions through tester links, then `ml/evaluate.py` and the Impact slide; one check with a real LLM key; the demo video and rehearsals (`docs/DEMO_SCRIPT.md`).
 - **Blocked:** the LLM features haven't been tried with a real API key (the user hasn't approved spending it); template mode and the keyword rules work, and Claude's request shape matches the API reference.
 - **Code:** https://github.com/bansalabhay01-ui/Real_Estate (branch `main`)
+
+---
+
+## 2026-12-04 · bansalabhay01-ui · Presentation day
+
+**Done**
+- The site's footer says "a team of five" (`frontend/src/landing/Closing.jsx`). It goes live with the next Vercel deploy.
+- Two new settings, `LLM_TIMEOUT_SECONDS` (default 15) and `LLM_RETRIES` (default 1), in `config.py`, `ai/llm_client.py` and `.env.example`. A chat message makes two LLM calls, so on weak Wi-Fi the defaults can mean a minute of waiting; a live demo uses 8 and 0, and templates answer instead.
+- Checked: 440 tests pass (1 new) and the frontend builds.
+
+**Notes**
+- Scored the buyer's path of the demo with the real engine: with the filters, two homes, the EMI, the floor plan and a booked visit the buyer ends Hot with 85 points. Mouse jumps of about 70 pixels a step make the human check say Bot whatever the intent, so the presenter moves the mouse slowly.
 
 ---
 

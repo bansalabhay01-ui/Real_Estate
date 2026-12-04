@@ -135,3 +135,30 @@ def test_past_the_daily_limit_callers_fall_back_to_templates():
     with pytest.raises(LLMError, match="LLM_DAILY_LIMIT"):
         wrapper.generate("s", [{"role": "user", "content": "hi"}])
     assert len(sent) == 2  # the third call never left the server
+
+
+def test_on_a_stage_one_failed_call_is_not_tried_again(monkeypatch):
+    """LLM_TIMEOUT_SECONDS and LLM_RETRIES reach the Claude client, so weak Wi-Fi costs seconds and then a template answers."""
+    from dataclasses import replace
+
+    from app.ai import llm_client
+
+    sent, made = [], {}
+    real = anthropic.Anthropic
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request)
+        raise httpx2.ReadTimeout("too slow", request=request)
+
+    def client(**kwargs):
+        made.update(kwargs)
+        return real(**kwargs, http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)))
+
+    monkeypatch.setattr(llm_client, "settings", replace(llm_client.settings, anthropic_api_key="test-key", llm_timeout_seconds=8, llm_retries=0))
+    monkeypatch.setattr(llm_client.anthropic, "Anthropic", client)
+    wrapper = LLMClient()
+    wrapper.provider, wrapper.model = "anthropic", "claude-opus-5-5"
+    with pytest.raises(LLMError, match="timeout"):
+        wrapper.generate("s", [{"role": "user", "content": "hi"}])
+    assert (made["timeout"], made["max_retries"]) == (8.0, 0)
+    assert len(sent) == 1
