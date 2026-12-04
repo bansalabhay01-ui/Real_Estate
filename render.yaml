@@ -1,4 +1,4 @@
-# The LeadOps backend on Render. Steps are in docs/DEPLOY.md.
+# The LeadOps backend deployed on Render. Steps are in docs/DEPLOY.md.
 # The service runs from the repo root because the backend also serves sdk/ and uses ml/simulator.py.
 services:
   - type: web
