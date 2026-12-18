@@ -1,7 +1,7 @@
 """Request and response shapes: the shared contracts between the SDK, the frontend and the backend.
 
-docs/CONTRACTS.md explains them for the team. Adding a field is fine; renaming or removing one needs the
-whole team's agreement. Live docs for every route: http://localhost:8000/docs
+docs/CONTRACTS.md explains them. Adding a field is fine; renaming or removing one needs the owner's
+agreement. Live docs for every route: http://localhost:8000/docs
 """
 
 import re

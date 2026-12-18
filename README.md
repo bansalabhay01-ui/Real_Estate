@@ -4,13 +4,13 @@ LeadOps finds the genuine buyers among a real estate website's visitors. One scr
 every visitor is scored live (Bot, Junk, Review, Cold, Warm or Hot, with the reasons), and the sales team watches
 them arrive on a live dashboard, with the buyer details the assistant picked up.
 
-## **Live Demo**
+## Live demo
 
 | Page | Address |
 |---|---|
 | The LeadOps front page | https://leadops-henna.vercel.app |
 | The demo property site | https://leadops-henna.vercel.app/demo |
-| The sales dashboard (ask the team for the passcode) | https://leadops-henna.vercel.app/dashboard |
+| The sales dashboard (ask the owner for the passcode) | https://leadops-henna.vercel.app/dashboard |
 | The backend's status | https://leadops-api-pudl.onrender.com/health |
 
 The backend runs on Render's free plan, which sleeps after about 15 minutes without visitors, so the first page after
@@ -31,25 +31,25 @@ Measured by `ml/evaluate.py`. The details are in [docs/RESULTS.md](docs/RESULTS.
 | Test | Result |
 |---|---|
 | **Real people** | Not measured yet: this needs 30 to 50 test sessions (see "Collecting real test sessions") |
-| **Real bots** (three bots the team wrote, 15 runs) | 15 of 15 caught (95% confidence interval: 80% to 100%) |
+| **Real bots** (three bots written to test LeadOps, 15 runs) | 15 of 15 caught (95% confidence interval: 80% to 100%) |
 | **Simulated traffic** (1,000 visitors, the easiest test) | 600 of 600 fake visitors filtered out, 400 of 400 buyers kept |
 
 ## What's where
 
-| Folder | What it holds | Owner |
-|---|---|---|
-| `frontend/` | React: the LeadOps front page (`/`), the demo property site (`/demo`, `/property/:id`) and the sales dashboard (`/dashboard`, `/dashboard/homes`, `/dashboard/analytics`) | A |
-| `sdk/` | `leadops.js`, the tracking script, and `demo.html`, a plain page that uses it | A |
-| `backend/app/` | FastAPI: events, listings, enquiries, chat, feedback, dashboard WebSocket | B |
-| `backend/app/ai/` | LLM wrapper, the LangGraph assistant, buyer-detail extraction, listing and brochure search | C |
-| `backend/app/scoring/` | the scoring engine: features, rules, the LightGBM model, labels and reasons | B |
-| `backend/data/` | `listings.json` (the 18 fictional sample homes in 5 cities; the homes themselves live in the database), a fictional brochure for each, throwaway email domains, the trained model | everyone |
-| `ml/` | `simulator.py` (labelled bot / junk / genuine traffic), `bots/` (real Playwright bots), `train.py` (trains the model) and `evaluate.py` (measures it) | B |
-| `docs/CONTRACTS.md` | the shared JSON contracts; read it before changing an API | everyone |
-| `docs/ARCHITECTURE.md` | how the system fits together | everyone |
-| `docs/DEMO_SCRIPT.md` | the live demo's run sheet, the backup plan and likely questions | everyone |
-| `docs/DEPLOY.md` | putting it online with Neon, Render and Vercel | everyone |
-| `docs/LeadOps_pitch.pptx` | the pitch deck, with sources and speaker notes | everyone |
+| Folder | What it holds |
+|---|---|
+| `frontend/` | React: the LeadOps front page (`/`), the demo property site (`/demo`, `/property/:id`) and the sales dashboard (`/dashboard`, `/dashboard/homes`, `/dashboard/analytics`) |
+| `sdk/` | `leadops.js`, the tracking script, and `demo.html`, a plain page that uses it |
+| `backend/app/` | FastAPI: events, listings, enquiries, chat, feedback, dashboard WebSocket |
+| `backend/app/ai/` | LLM wrapper, the LangGraph assistant, buyer-detail extraction, listing and brochure search |
+| `backend/app/scoring/` | the scoring engine: features, rules, the LightGBM model, labels and reasons |
+| `backend/data/` | `listings.json` (the 18 fictional sample homes in 5 cities; the homes themselves live in the database), a fictional brochure for each, throwaway email domains, the trained model |
+| `ml/` | `simulator.py` (labelled bot / junk / genuine traffic), `bots/` (real Playwright bots), `train.py` (trains the model) and `evaluate.py` (measures it) |
+| `docs/CONTRACTS.md` | the shared JSON contracts; read it before changing an API |
+| `docs/ARCHITECTURE.md` | how the system fits together |
+| `docs/DEMO_SCRIPT.md` | the live demo's run sheet, the backup plan and likely questions |
+| `docs/DEPLOY.md` | putting it online with Neon, Render and Vercel |
+| `docs/LeadOps_pitch.pptx` | the pitch deck, with sources and speaker notes |
 
 ## Run it
 
@@ -341,13 +341,10 @@ With a key, the LLM does three jobs, each falling back to rules if a call fails:
   change. Without a key, keyword rules do this ("on rent", "channel partner", "rental yield"); a confident broker,
   spam or tenant is labelled Junk.
 
-## Team
+## Owner
 
-| Member | Owns |
-|---|---|
-| A, Frontend | demo site, SDK, chat widget, smart-trigger UI, dashboard, live feed, analytics charts |
-| B, Backend + ML | FastAPI, database, event ingestion, rules, features, simulator, Playwright bots, ML + SHAP, WebSocket, feedback loop |
-| C, GenAI | LLM wrapper, RAG, LangGraph agent, multilingual replies, JSON extraction, visitor-type classification, consistency check, explanations, follow-ups |
+LeadOps is owned by Abhay Bansal. All rights reserved: no part of it may be copied, used or sold without
+written permission. See [LICENSE](LICENSE).
 
 ## Notes
 

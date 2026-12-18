@@ -3,14 +3,31 @@
 A short diary of LeadOps work sessions, newest first. Claude saves each session by itself: whenever a piece of work is finished, and at the start of the next session if the last one wasn't saved. Each save updates this file, commits, and pushes to GitHub.
 
 ## Current status
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-18_
 
-- **Phase:** built, checked end to end and being presented on 4 Dec. Everything in `LEADOPS_PLAN.md` that can be built is built. The site runs at https://leadops-henna.vercel.app (backend https://leadops-api-pudl.onrender.com, database on Neon).
-- **Presentation (4 Dec):** a new five-speaker deck and speaker kit are in `Desktop\LeadOps_presentation\` on the presenting laptop, not in the repo. The run sheet is `docs/DEMO_SCRIPT.md`.
-- **Done:** Weeks 1 to 4 (demo property site, tracking SDK, FastAPI backend, the assistant in four languages, the scoring engine with LightGBM and SHAP, the live dashboard, Simulate traffic and real bots, the smart engagement trigger, lead brief and follow-ups, verdicts and learning from them, privacy, analytics, deploy files, measured results, pitch deck), the masal.ai-style redesign and the first deploy. On 3 Dec a full check before the presentation: the dashboard is locked unless somebody signs in, 14 problems fixed, and the sales team can add, read, change and delete enquiries, site visits, buyer details, verdicts and homes ("Final check, security and CRUD plan" in `LEADOPS_PLAN.md`). 439 tests pass (419 of them also on Postgres), and an 86-step browser walk passes on the production build.
-- **Next (only the team can do these):** sign in on the live site and go once through the signed-in steps of the checklist in `docs/DEPLOY.md`; 30 to 50 real test sessions through tester links, then `ml/evaluate.py` and the Impact slide; one check with a real LLM key; the demo video and rehearsals (`docs/DEMO_SCRIPT.md`).
+- **Phase:** built, presented at a national-level hackathon on 4 Dec, and owned by Abhay Bansal (all rights reserved, see `LICENSE`). Everything in `LEADOPS_PLAN.md` that can be built is built. The site runs at https://leadops-henna.vercel.app (backend https://leadops-api-pudl.onrender.com, database on Neon).
+- **Done:** Weeks 1 to 4 (demo property site, tracking SDK, FastAPI backend, the assistant in four languages, the scoring engine with LightGBM and SHAP, the live dashboard, Simulate traffic and real bots, the smart engagement trigger, lead brief and follow-ups, verdicts and learning from them, privacy, analytics, deploy files, measured results, pitch deck), the masal.ai-style redesign and the first deploy. On 3 Dec a full check before the presentation: the dashboard is locked unless somebody signs in, 14 problems fixed, and the sales team can add, read, change and delete enquiries, site visits, buyer details, verdicts and homes ("Final check, security and CRUD plan" in `LEADOPS_PLAN.md`). 440 tests pass, and an 86-step browser walk passed on the production build on 3 Dec.
+- **Next (only you can do these):** sign in on the live site and go once through the signed-in steps of the checklist in `docs/DEPLOY.md`; 30 to 50 real test sessions through tester links, then `ml/evaluate.py`; one check with a real LLM key; paid hosting before any paying client (Render's free plan sleeps after 15 idle minutes, and Vercel's free plan is for non-commercial use).
 - **Blocked:** the LLM features haven't been tried with a real API key (the user hasn't approved spending it); template mode and the keyword rules work, and Claude's request shape matches the API reference.
 - **Code:** https://github.com/bansalabhay01-ui/Real_Estate (branch `main`)
+
+---
+
+## 2026-12-18 · bansalabhay01-ui · Ownership: LICENSE, owner wording, prompt log kept local
+
+**Done**
+- `LICENSE`: all rights reserved, Copyright (c) 2026 Abhay Bansal. The README and `CLAUDE.md` have an Owner section in place of the A/B/C team table, and the team split and owner tags are gone from `LEADOPS_PLAN.md`, the README's folder table and the routes table in `docs/CONTRACTS.md`.
+- The footer says "© 2026 LeadOps. All rights reserved." (`frontend/src/landing/Closing.jsx`), deployed to Vercel and checked live (the bundle still calls the Render backend). "The team wrote" is now "written to test LeadOps" in the README, `docs/RESULTS.md` (and `ml/evaluate.py`, which writes it), `docs/DEMO_SCRIPT.md`, the front page and slide 8 of `docs/LeadOps_pitch.pptx`.
+- Merged 4 commits made on GitHub on 4 and 5 Dec, then put back the original lines where 6 small comment and formatting commits from two other accounts had changed them (`backend/app/config.py`, `backend/app/db.py`, `backend/app/main.py`, `render.yaml`, `frontend/index.html`, the README's "Live demo" heading). No working code changed.
+- `PROMPTS.md` is out of git: `.gitignore` lists it, the hook still writes it on this computer, and `CLAUDE.md` and the wrap-up skill say so. Its earlier versions stay in the git history.
+- The two 4 Dec commits that had never been pushed (LLM timeout settings, demo run sheet) reach GitHub with this save.
+- Checked: all 440 backend tests pass and the frontend builds.
+
+**Next**
+- Paid hosting before any paying client; one check with a real LLM key; real test sessions, then `ml/evaluate.py`.
+
+**Notes**
+- Older entries below keep what was true on their dates (the five-speaker talk, the footer text of 4 Dec).
 
 ---
 
@@ -159,21 +176,21 @@ _Last updated: 2026-12-04_
   - `backend/app/auth.py`: with `DASHBOARD_PASSCODE` set, the dashboard's routes and WebSocket need the passcode and the dashboard asks for it. Unset, nothing changes.
   - The Playwright bots accept the banner, as a real stealth bot would.
   - Checked: 240 tests pass and the frontend builds. A headless Edge check passed 24/24: nothing sent or stored before the answer, held events sent on Accept, nothing sent after Decline, the OTP, Delete my data, the passcode and erasing from the dashboard. All three real bots were still labelled `Bot`, the stealth bot by the ML model alone.
-- **Week 4 plan:** "Week 4 Build Plan" at the end of `LEADOPS_PLAN.md`, including what only the team can do.
+- **Week 4 plan:** "Week 4 Build Plan" at the end of `LEADOPS_PLAN.md`, including what only you can do.
 - **Week 4 Part 1, analytics page:** `/dashboard/analytics` (`frontend/src/pages/Analytics.jsx`, `backend/app/analytics.py`, `GET /analytics`): the share of enquiries filtered out, estimated sales hours saved (6 minutes per filtered enquiry, stated on the page), buyers found by the assistant, site visits, the funnel from visitor to Hot lead, visitors by label and a Recharts chart of visitors per day with a table view. The period and simulated traffic can be filtered. The charts load only on this page, so buyers on the demo site never download them. Checked: 247 tests pass, the frontend builds and a headless Edge check passed 10/10.
 - **Week 4 Part 2, ready to deploy:** `render.yaml`, `frontend/vercel.json` and `docs/DEPLOY.md` (Neon, Render and Vercel, step by step). `psycopg[binary]` joins `backend/requirements.txt`. Browser input is now safe for Postgres: NUL characters are removed and numbers too big for their column are dropped or capped. `TEST_DATABASE_URL` runs the tests against Postgres. Checked on a real PostgreSQL 18 server: all 248 tests pass, and the 250-visitor Simulate traffic run blocked 200/200 bots, filtered 30/30 junk leads and kept 20/20 buyers in 9 seconds, peaking at 268 MB of memory (Render's free plan has 512 MB). The deploy itself needs the team's own accounts.
 - **Week 4 Part 3, final metrics:** `ml/evaluate.py` scores everyone with the saved model, leaves sales verdicts out and writes `docs/RESULTS.md`, keeping real people, real bots and simulated traffic apart, with 95% confidence intervals. Measured: **real people, no sessions yet**, so nothing is claimed; **real bots, 15 of 15 caught** (three bots the team wrote, five runs each, 95% CI 80% to 100%); **simulated traffic, 600 of 600 fake visitors filtered and 400 of 400 buyers kept** on a new random sample, which the report marks as the easiest test. Checked: 252 tests pass.
 - **Week 4 Part 4, documents:** `docs/ARCHITECTURE.md`, `docs/DEMO_SCRIPT.md` (a 3-minute run sheet, a backup plan and answers to likely questions) and a README with screenshots from the running app (`docs/screenshots/`) and the measured results. The demo's buyer path was walked in a real browser: the assistant answers from the brochure, the visit books, and the path earned 56 intent points (Warm). A person's rehearsal still has to confirm the label, because a scripted browser is labelled Bot.
 - **Week 4 Part 5, pitch deck:** `docs/LeadOps_pitch.pptx`, 12 slides: problem, solution, scoring, the assistant, live demo, architecture, impact, privacy, business model, roadmap and close, with speaker notes. The problem figures are cited on the slides and in the notes: automated traffic was 51% of all web traffic in 2024 (Imperva Bad Bot Report 2025); about 12% of marketing spend leaks to invalid traffic (mFilterIt, Dec 2025, as reported by Storyboard18); India's real estate market reaches US$1 trillion by 2030 (IBEF); DPDP Act penalties reach ₹250 crore. No reliable figure was found for the share of Indian real estate leads that are junk, so the deck doesn't claim one. The Impact slide says "Next" for real people until they are measured. Checked: the deck passes the file validator and was opened and rendered in PowerPoint.
 
-**Next (only the team can do these)**
+**Next (only you can do these)**
 - 30 to 50 real test sessions, then `ml/evaluate.py` and the Impact slide.
-- The deploy with the team's own accounts (`docs/DEPLOY.md`).
+- The deploy with your own accounts (`docs/DEPLOY.md`).
 - One check with a real LLM key.
 - The 3-minute demo video and at least five rehearsals (`docs/DEMO_SCRIPT.md`).
 
 **Notes**
-- Teammates: run `pip install -r requirements.txt` in `backend/` again for `langgraph`.
+- On any other computer, run `pip install -r requirements.txt` in `backend/` again for `langgraph`.
 - `rag.py` now matches whole-word starts: "emi" used to match "premium".
 
 ---
@@ -240,7 +257,7 @@ _Last updated: 2026-12-04_
 **Notes**
 - With an LLM key, each chat message now makes up to three LLM calls: detail extraction and the reply while the visitor waits, then the visitor type in the background.
 - The user said "continue" without answering the plan's two decisions, so the plan's recommendations apply: the contract additions as planned (written into `docs/CONTRACTS.md` as each part lands) and same-Wi-Fi testing.
-- Teammates: run `pip install -r requirements.txt` in `backend/` again for the new packages, and `pip install -r ml/requirements.txt` (from the repo root, into the same venv) to train or run the bots.
+- On any other computer, run `pip install -r requirements.txt` in `backend/` again for the new packages, and `pip install -r ml/requirements.txt` (from the repo root, into the same venv) to train or run the bots.
 - Simulated results are near perfect (AUC 1.0) because the simulator is easy to separate; the real test set is the honest number. Two simulator quirks were fixed so the model leans on behaviour: shared IPs (now 30% of people, and bots often use proxies) and full-screen windows (5% of desktop users).
 - Problems hit: LightGBM's model file lists tree sizes in bytes, so Windows line endings broke loading (the trainer now writes `\n`, the loader normalises). On Windows, `localhost` costs about 2 s per request from Python (IPv6 first), so the simulator now sends to `127.0.0.1`. The simulator's console output is plain ASCII, because Windows pipes use the old code page.
 - Plan decisions: SHAP values come from LightGBM's own `pred_contrib` (no `shap` package on the server). The LangGraph agent moves to the start of Week 3. Many visitors from one IP, a fast form, a missing SDK or a disposable email never make a visitor `Bot` or `Junk` on their own. International (NRI) phone numbers are allowed.
@@ -277,7 +294,7 @@ _Last updated: 2026-12-04_
 - Fixed bugs the checks found: events saved before their visitor existed (foreign key error), a layout crash because `scrollTo` returns a Promise in new browsers, a stray "0" next to "18 homes", and a header too wide for phones.
 
 **Next**
-- Team review of `docs/CONTRACTS.md`, then Week 2.
+- Review of `docs/CONTRACTS.md`, then Week 2.
 
 **Notes**
 - Newer packages than expected: anthropic 2.4 (Claude API version 2026-10-21, which rejects `temperature`), React Router 8, Vite 8. Their APIs were checked; backend versions are pinned in `requirements.txt`.

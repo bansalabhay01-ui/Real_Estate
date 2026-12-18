@@ -210,7 +210,7 @@ export function WhyLeadOps() {
                   <dd className="tabular text-[clamp(3rem,6vw,5rem)] font-medium leading-none tracking-[-0.05em]">
                     {RESULTS.realBotsCaught}/{RESULTS.realBotsRun}
                   </dd>
-                  <dd className="mt-3 max-w-[30ch] text-white/65">real browser bots caught: the team&apos;s own Playwright bots, stealth one included</dd>
+                  <dd className="mt-3 max-w-[30ch] text-white/65">real browser bots caught: our own Playwright bots, stealth one included</dd>
                 </div>
                 <div>
                   <dt className="sr-only">Simulated visitors sorted</dt>

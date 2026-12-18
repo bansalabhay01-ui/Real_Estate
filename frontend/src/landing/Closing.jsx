@@ -273,7 +273,7 @@ export function Footer() {
         Lead<span className="text-marigold/[0.22]">Ops</span>
       </p>
       <Container className="flex flex-col gap-2 border-t border-white/10 py-6 text-sm text-white/60 sm:flex-row sm:justify-between">
-        <p>© 2026 LeadOps, built by a team of five for a national hackathon.</p>
+        <p>© 2026 LeadOps. All rights reserved.</p>
         <p>The demo homes and prices are fictional.</p>
       </Container>
     </footer>

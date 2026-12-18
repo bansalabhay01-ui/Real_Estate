@@ -1,7 +1,7 @@
 # LeadOps shared contracts
 
-These are the shapes the SDK, frontend, backend, simulator and scoring code agree on, so all three of us can
-work in parallel. The code version lives in `backend/app/schemas.py`; live docs for every route are at
+These are the shapes the SDK, frontend, backend, simulator and scoring code agree on, so each part can
+be built on its own. The code version lives in `backend/app/schemas.py`; live docs for every route are at
 http://localhost:8000/docs when the backend runs.
 
 **Rules**
@@ -197,36 +197,36 @@ is outside the next 60 days, `404` for an unknown home.
 
 ## 4. Routes
 
-| Method and path | Purpose | Owner |
-|---|---|---|
-| `POST /events` | SDK event batches | B |
-| `GET /visitors?limit=&offset=&label=&sort=` | visitors, most recent activity first; `label=Hot` filters, `sort=intent` puts the highest intent first | B |
-| `PATCH /visitors/{id}`, `DELETE /visitors/{id}/verdict` | change buyer details, take back a verdict (section 3) | B |
-| `GET /visitors/{id}` | one visitor: sessions, events (newest first, up to 200), enquiries, chat, site visits, offers (`nudges`), `score_detail` | B |
-| `POST /visitors/{id}/nudge` | "Send an offer now": queue an offer that reaches the browser with the visitor's next event batch. `201` with the offer; `409` if they already shared contact details or are labelled Bot or Junk | B |
-| `GET /visitors/{id}/brief` | `{lines: [three strings], next_step: {text, urgency: "now" / "today" / "this_week" / "none", action: "call" / "offer" / "whatsapp" / "review" / "confirm_visit" / "none"}, mode: "llm" / "template"}` | C |
-| `POST /visitors/{id}/followup` | `{channel: "whatsapp" / "email", language: "auto" / "en" / "hinglish" / "hi" / "mr"}` returns a draft: `{channel, language, subject, text, mode, whatsapp_number, whatsapp_url, email, mailto_url}` | C |
-| `GET /stats` | `{visitors, active_now, leads, chatting_visitors, labels, assistant_leads, offers_sent, offers_accepted, model_version, model_verdicts}` for the dashboard; `labels` counts visitors per label, e.g. `{"Hot": 4, "Bot": 120}` | B |
-| `GET /analytics?days=14&simulated=true` | the analytics page: `{days, include_simulated, visitors, funnel: [{step, label, count}], labels, enquiries, enquiries_filtered, hours_saved, minutes_per_enquiry, found_by_assistant, offers_sent, offers_accepted, site_visits, daily: [{day, kept, junk, bots}]}`, for visitors first seen in the period | B |
-| `POST /scoring/rescore` | reload the model (after `ml/train.py`) and relabel every visitor in the background: `{"ok": true, "visitors": 512}` | B |
-| `GET /listings?city=&bhk=&min_price=&max_price=&q=` | listings | B |
-| `GET /listings/{id}` | one listing | B |
-| `POST /listings`, `PATCH /listings/{id}`, `DELETE /listings/{id}` | add, change and remove a home (section 3) | B |
-| `DELETE /visitors/{id}` | erase a visitor and everything about them. Needs the dashboard passcode, or the visitor's own ID in `X-LeadOps-Visitor` | B |
-| `POST /auth/login` | `{"passcode": "..."}` gives `{"token": "...", "expires_at": "..."}`: a dashboard session of 12 hours. `401` wrong passcode, `429` after five wrong ones from one address in 10 minutes, `503` when the server has no passcode | B |
-| `GET /auth/check` | `{"ok": true}` when the session is good | B |
-| `POST /leads`, `GET /leads?limit=&offset=&q=`, `GET /leads/{id}`, `POST /leads/{id}/verify` | enquiries and the phone check; `q` finds a name, email, home or part of a number | B |
-| `POST /leads/manual`, `PATCH /leads/{id}`, `DELETE /leads/{id}` | add, change and delete an enquiry (section 3) | B |
-| `POST /chat`, `GET /chat/{visitor_id}` | the assistant and a visitor's conversation | C |
-| `POST /visits`, `GET /visits?status=&limit=`, `PATCH /visits/{id}`, `DELETE /visits/{id}` | site visits: the ones to come, soonest first, then past ones; `PATCH` takes `{status, day, slot, listing_id}` | B |
-| `POST /feedback`, `GET /feedback` | sales verdicts: `genuine` / `fake` / `converted`. A verdict relabels the visitor at once (section 6) | B |
-| `WS /ws/dashboard` | live dashboard feed | B |
-| `POST /demo/simulate` | `{bots, junk, genuine, seconds, seed}` (defaults 200 / 30 / 20 over 30 s): send simulated traffic through the real ingestion code. `202 {"ok": true, "run_id": "...", "total": 250, "seconds": 30}`, `409` while a run is going | B |
-| `GET /demo/status` | `{running, run_id, sent, total, labels, scoreboard, simulated_visitors, bot_available, bot_running}` | B |
-| `DELETE /demo/simulated` | remove the visitors the button made (IDs starting `sim-`): `{"ok": true, "removed": 250}` | B |
-| `POST /demo/bot` | `{kind: "naive" / "stealth" / "scraper", site, headed}`: run one real Playwright bot on the backend's laptop. `501` where Playwright isn't installed, `422` for a site outside this laptop's network | B |
-| `GET /sdk/leadops.js` | the tracking script | A |
-| `GET /health` | `{status, llm, listings, model, retention_days, dashboard_locked, dashboard_passcode_set, dashboard_passcode_problem}`; `model` is the scoring model's version, or `fallback`. `dashboard_locked` is always `true`; the problem is `missing`, `empty` or `null` | B |
+| Method and path | Purpose |
+|---|---|
+| `POST /events` | SDK event batches |
+| `GET /visitors?limit=&offset=&label=&sort=` | visitors, most recent activity first; `label=Hot` filters, `sort=intent` puts the highest intent first |
+| `PATCH /visitors/{id}`, `DELETE /visitors/{id}/verdict` | change buyer details, take back a verdict (section 3) |
+| `GET /visitors/{id}` | one visitor: sessions, events (newest first, up to 200), enquiries, chat, site visits, offers (`nudges`), `score_detail` |
+| `POST /visitors/{id}/nudge` | "Send an offer now": queue an offer that reaches the browser with the visitor's next event batch. `201` with the offer; `409` if they already shared contact details or are labelled Bot or Junk |
+| `GET /visitors/{id}/brief` | `{lines: [three strings], next_step: {text, urgency: "now" / "today" / "this_week" / "none", action: "call" / "offer" / "whatsapp" / "review" / "confirm_visit" / "none"}, mode: "llm" / "template"}` |
+| `POST /visitors/{id}/followup` | `{channel: "whatsapp" / "email", language: "auto" / "en" / "hinglish" / "hi" / "mr"}` returns a draft: `{channel, language, subject, text, mode, whatsapp_number, whatsapp_url, email, mailto_url}` |
+| `GET /stats` | `{visitors, active_now, leads, chatting_visitors, labels, assistant_leads, offers_sent, offers_accepted, model_version, model_verdicts}` for the dashboard; `labels` counts visitors per label, e.g. `{"Hot": 4, "Bot": 120}` |
+| `GET /analytics?days=14&simulated=true` | the analytics page: `{days, include_simulated, visitors, funnel: [{step, label, count}], labels, enquiries, enquiries_filtered, hours_saved, minutes_per_enquiry, found_by_assistant, offers_sent, offers_accepted, site_visits, daily: [{day, kept, junk, bots}]}`, for visitors first seen in the period |
+| `POST /scoring/rescore` | reload the model (after `ml/train.py`) and relabel every visitor in the background: `{"ok": true, "visitors": 512}` |
+| `GET /listings?city=&bhk=&min_price=&max_price=&q=` | listings |
+| `GET /listings/{id}` | one listing |
+| `POST /listings`, `PATCH /listings/{id}`, `DELETE /listings/{id}` | add, change and remove a home (section 3) |
+| `DELETE /visitors/{id}` | erase a visitor and everything about them. Needs the dashboard passcode, or the visitor's own ID in `X-LeadOps-Visitor` |
+| `POST /auth/login` | `{"passcode": "..."}` gives `{"token": "...", "expires_at": "..."}`: a dashboard session of 12 hours. `401` wrong passcode, `429` after five wrong ones from one address in 10 minutes, `503` when the server has no passcode |
+| `GET /auth/check` | `{"ok": true}` when the session is good |
+| `POST /leads`, `GET /leads?limit=&offset=&q=`, `GET /leads/{id}`, `POST /leads/{id}/verify` | enquiries and the phone check; `q` finds a name, email, home or part of a number |
+| `POST /leads/manual`, `PATCH /leads/{id}`, `DELETE /leads/{id}` | add, change and delete an enquiry (section 3) |
+| `POST /chat`, `GET /chat/{visitor_id}` | the assistant and a visitor's conversation |
+| `POST /visits`, `GET /visits?status=&limit=`, `PATCH /visits/{id}`, `DELETE /visits/{id}` | site visits: the ones to come, soonest first, then past ones; `PATCH` takes `{status, day, slot, listing_id}` |
+| `POST /feedback`, `GET /feedback` | sales verdicts: `genuine` / `fake` / `converted`. A verdict relabels the visitor at once (section 6) |
+| `WS /ws/dashboard` | live dashboard feed |
+| `POST /demo/simulate` | `{bots, junk, genuine, seconds, seed}` (defaults 200 / 30 / 20 over 30 s): send simulated traffic through the real ingestion code. `202 {"ok": true, "run_id": "...", "total": 250, "seconds": 30}`, `409` while a run is going |
+| `GET /demo/status` | `{running, run_id, sent, total, labels, scoreboard, simulated_visitors, bot_available, bot_running}` |
+| `DELETE /demo/simulated` | remove the visitors the button made (IDs starting `sim-`): `{"ok": true, "removed": 250}` |
+| `POST /demo/bot` | `{kind: "naive" / "stealth" / "scraper", site, headed}`: run one real Playwright bot on the backend's laptop. `501` where Playwright isn't installed, `422` for a site outside this laptop's network |
+| `GET /sdk/leadops.js` | the tracking script |
+| `GET /health` | `{status, llm, listings, model, retention_days, dashboard_locked, dashboard_passcode_set, dashboard_passcode_problem}`; `model` is the scoring model's version, or `fallback`. `dashboard_locked` is always `true`; the problem is `missing`, `empty` or `null` |
 
 **Dashboard passcode.** The dashboard is always locked. Its routes need a session from `POST /auth/login` as
 `Authorization: Bearer <token>`, or, for scripts, the passcode itself in `X-LeadOps-Passcode` (`401` otherwise). They are: `/stats`,

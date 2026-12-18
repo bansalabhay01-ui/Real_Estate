@@ -70,14 +70,14 @@ moves. After each rehearsal close every InPrivate window and delete `demo_day.db
 | The pop-up has gone | Click the top row under Visitors: the same panel opens. |
 | The Buyer is Warm, not Hot | Check that the visit was booked. Say what the 60 points are for. |
 | The Buyer is Bot or Review | Say that the engine is careful, press **Genuine** and go on: a salesperson's verdict always wins. |
-| **Run a real bot** is greyed out | Skip it. Say what the bot does, and that all 15 runs of the team's three bots were caught (`docs/RESULTS.md`). |
+| **Run a real bot** is greyed out | Skip it. Say what the bot does, and that all 15 runs of LeadOps' three test bots were caught (`docs/RESULTS.md`). |
 | The assistant's LLM is slow or fails | Keep talking. After 8 seconds a template answers by itself. |
 | The dashboard asks for the passcode again | Type it (the session lasts 12 hours, in one tab). Too many wrong tries: restart the backend. |
 | The laptop's setup fails | Show the demo pictures in the deck, or play the recorded video and narrate it. |
 
 ## Questions judges may ask
 
-**How accurate is it on real people?** Quote section 1 of `docs/RESULTS.md`. Until the team has collected real sessions, say plainly
+**How accurate is it on real people?** Quote section 1 of `docs/RESULTS.md`. Until real sessions have been collected, say plainly
 that this test is the next step. Never quote the simulated numbers as real-world accuracy.
 
 **Could it block a real buyer?** Yes, it can. Unsure people go to Review, a likely junk visitor with high intent goes to Review too, nothing

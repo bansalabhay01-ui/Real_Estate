@@ -3,7 +3,7 @@
 
 # LeadOps
 
-GenAI lead qualification for real estate websites. LeadOps scores every visitor, blocks bots and junk leads, finds genuine buyers (anonymous ones too) and explains each decision so sales can follow up fast. A team of 3 is building it for a national-level hackathon; the deadline is about 30 Nov 2026.
+GenAI lead qualification for real estate websites. LeadOps scores every visitor, blocks bots and junk leads, finds genuine buyers (anonymous ones too) and explains each decision so sales can follow up fast. Abhay Bansal built it and owns it (all rights reserved, see `LICENSE`). It was first shown at a national-level hackathon on 4 Dec 2026.
 
 The full plan, features and timeline are in `LEADOPS_PLAN.md`. Read it before any large change.
 
@@ -12,7 +12,7 @@ A session is one run of Claude Code. Save sessions without being asked:
 - **At the start:** read the **Current status** block at the top of `SESSION_LOG.md`. If the SessionStart hook reports unsaved files, the previous session wasn't saved: save it first (wrap-up skill, working out what it did from `git diff` and the newest `PROMPTS.md` entries), then start the new work.
 - **When a piece of work is finished and checked:** run the wrap-up skill (`.claude/commands/wrap-up.md`): update `SESSION_LOG.md`, commit, and push to GitHub (`origin`, https://github.com/bansalabhay01-ui/Real_Estate, branch `main`). Tell the user in a line what was pushed.
 - Never commit secrets: if the staged files include `.env` files, keys or databases, stop and tell the user.
-- `PROMPTS.md` is filled automatically by a hook (`.claude/hooks/log-prompt.mjs`). Never edit or reformat it; it is committed with each save.
+- `PROMPTS.md` is filled automatically by a hook (`.claude/hooks/log-prompt.mjs`). Never edit or reformat it. It stays on this computer: git ignores it, so it is never committed or pushed.
 
 ## Stack
 - **Frontend:** React (Vite) + Tailwind + shadcn/ui + Recharts. One app: the LeadOps front page at `/`, the demo property site at `/demo` (homes at `/property/:id`), the sales dashboard at `/dashboard` (homes at `/dashboard/homes`, analytics at `/dashboard/analytics`).
@@ -48,12 +48,10 @@ the user's LLM key isn't spent, their local database stays clean and you can sig
 - Secrets live in `backend/.env`, which git ignores. Never read, print or commit it. Put new settings in `backend/.env.example` and ask the user to copy them across.
 - Every LLM call goes through `backend/app/ai/llm_client.py`, so the provider (Claude, Gemini, Groq) can be switched by changing the key.
 - The demo must never break: if there's no API key or an LLM call fails, fall back to template answers.
-- The shared contracts in `docs/CONTRACTS.md` (event JSON, lead JSON, API routes, WebSocket messages) are agreed by all three members. Don't change them without asking.
+- The shared contracts in `docs/CONTRACTS.md` (event JSON, lead JSON, API routes, WebSocket messages) are fixed. Don't change them without asking.
 - Mask phone numbers and emails before any text reaches an LLM (DPDP Act 2023).
 - The dashboard is always locked: every new route is behind `DASHBOARD_ONLY` unless visitors need it (`backend/tests/test_security.py` checks this).
-- Teammates may use Windows, Mac or Linux, so keep scripts cross-platform (Python or Node, not PowerShell-only or bash-only).
+- LeadOps may be run on Windows, Mac or Linux, so keep scripts cross-platform (Python or Node, not PowerShell-only or bash-only).
 
-## Team
-- **A, Frontend:** demo site, SDK, chat widget, smart-trigger UI, dashboard, live feed, charts
-- **B, Backend + ML:** FastAPI, DB, event ingestion, rules, features, simulator, Playwright bots, ML + SHAP, WebSocket, feedback loop
-- **C, GenAI:** LLM wrapper, RAG, agent, multilingual, extraction, visitor-type classification, consistency check, explanations, follow-ups
+## Owner
+LeadOps belongs to Abhay Bansal alone. Don't list anyone else as its author, owner or team member.

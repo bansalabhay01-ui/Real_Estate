@@ -141,7 +141,7 @@ def report(model: HumanModel, testers: list[dict], simulated: list[dict], seed: 
     if bots:
         kinds = sorted({row["tester"] for row in bots})
         caught = sum(row["label"] in FILTERED for row in bots)
-        lines += ["Playwright bots driving a real browser against the demo site (`ml/bots/run_bots.py`). The team wrote these three bots, so this shows the",
+        lines += ["Playwright bots driving a real browser against the demo site (`ml/bots/run_bots.py`). These three bots were written to test LeadOps, so this shows the",
                   "engine works on real browsers. It does not show that every bot in the wild would be caught.", "",
                   f"- **Bots filtered out:** {share_text(caught, len(bots))}", "",
                   *table([(BOT_NAMES.get(kind, kind), Counter(row["label"] for row in bots if row["tester"] == kind)) for kind in kinds])]  # fmt: skip

@@ -10,7 +10,7 @@ Follow "Collecting real test sessions" in the README (target: 30 to 50 sessions)
 
 ## 2. Real bots
 
-Playwright bots driving a real browser against the demo site (`ml/bots/run_bots.py`). The team wrote these three bots, so this shows the
+Playwright bots driving a real browser against the demo site (`ml/bots/run_bots.py`). These three bots were written to test LeadOps, so this shows the
 engine works on real browsers. It does not show that every bot in the wild would be caught.
 
 - **Bots filtered out:** **15/15** (100.0%; 95% CI 80% to 100%)

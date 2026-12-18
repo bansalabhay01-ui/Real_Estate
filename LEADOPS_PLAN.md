@@ -1,7 +1,7 @@
 # LeadOps — Find the Genuine Buyers Among Your Website Visitors
 
 ## Context
-- The `real_estate` folder is empty, so this is a new build. The team has 3 members, 1 month and a Python + React stack, and is aiming at a national-level hackathon.
+- The `real_estate` folder is empty, so this is a new build. The project has 1 month and a Python + React stack, and is aiming at a national-level hackathon.
 - **Problem:** Real estate websites get thousands of visitors, but:
   1. many form "leads" are bots, spam, fake numbers or rival brokers, and
   2. most serious buyers browse and leave without ever filling in a form.
@@ -107,21 +107,10 @@ leadops/
 
 ---
 
-## Team Split
-| Member | Owns |
-|---|---|
-| **A — Frontend** | Demo site, SDK, chat widget, smart-trigger UI, dashboard, live feed, analytics charts |
-| **B — Backend + ML** | FastAPI, DB, event ingestion, rules, features, simulator, Playwright bots, ML + SHAP, WebSocket, feedback loop |
-| **C — GenAI** | LLM wrapper, RAG, LangGraph agent, multilingual, JSON extraction, visitor-type classification, consistency check, explanations, follow-ups |
-
-Everyone: collecting real test sessions, pitch deck, demo video, README.
-
----
-
 ## 4-Week Timeline
 
 **Week 1 — Foundation**
-- **Day 1:** agree on the shared contracts (event JSON, lead JSON, API routes) and don't change them, so all three of you can work in parallel.
+- **Day 1:** agree on the shared contracts (event JSON, lead JSON, API routes) and don't change them, so every part can be built in parallel.
 - Listings and demo site pages; the SDK sends events to `POST /events`; DB schema.
 - Basic RAG chatbot over the listings.
 - Simulator v1.
@@ -171,8 +160,8 @@ Everyone: collecting real test sessions, pitch deck, demo video, README.
 - **LLM wrapper (`llm_client.py`):** picks the provider from whichever key is in `backend/.env` (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `GROQ_API_KEY`); `LLM_MODEL` overrides the model. The Claude default is `claude-opus-5-5` (best quality); set `LLM_MODEL=claude-haiku-5-5` for a much lower cost. With no key, or if an LLM call fails, the chatbot answers from the search results using templates, so the demo never breaks.
 - **Basic RAG chatbot:** structured search (city, BHK, budget) plus keyword matching over the listings. For questions like "3BHK under 90L" this is more accurate than vector search and needs no heavy install. Budget, BHK and location are picked out with simple patterns that also handle Hinglish ("Pune mein 90 lakh tak 3BHK"); Member C upgrades this to LLM JSON extraction in Week 2.
 - **`ml/simulator.py`:** uses only the Python standard library. Writes labelled bot/junk/genuine sessions to JSONL for training, and can also send them to the running backend.
-- **`docs/CONTRACTS.md`:** a draft of the Day 1 shared contracts (event JSON, lead JSON, API routes, WebSocket messages) for the team to review.
-- **README** with setup steps and the team task split.
+- **`docs/CONTRACTS.md`:** a draft of the Day 1 shared contracts (event JSON, lead JSON, API routes, WebSocket messages) to review.
+- **README** with setup steps.
 
 **Setup notes:** Python 3.14.6, Node 24.14, npm 11.9 and git 2.55 are already installed. This folder is inside OneDrive, so `node_modules` and `.venv` (thousands of files) will sync to the cloud. It works, but installs are faster if you pause OneDrive syncing or move the project to a folder like `C:\dev\leadops`.
 ## Verification
@@ -193,16 +182,16 @@ Week 2 runs 6–13 Nov. Nothing below is built until you say go.
 
 **What "done" looks like:** send simulated traffic and watch the dashboard sort it as it arrives; a real Playwright bot fills in the enquiry form and lands in `Bot` with the reason shown; a classmate browsing normally climbs from `Cold` to `Hot` as they use the EMI calculator, the floor plan and the assistant.
 
-The work comes in six parts. Each part ends with the tests passing and a quick check, then I save and push it, so the demo keeps working even if a later part slips. The owner is in brackets.
+The work comes in six parts. Each part ends with the tests passing and a quick check, then I save and push it, so the demo keeps working even if a later part slips.
 
-### Part 1: Tester link for real sessions (A, B)
+### Part 1: Tester link for real sessions
 Real sessions take calendar time to collect (classmates need a free half hour), so this ships first.
 - Opening the site through a link such as `/?lo_test=genuine&lo_tester=t01` (a tester code, not a name) marks that browser as a test session: `genuine`, `junk` or `bot`. The SDK remembers it in the browser, so repeat visits count too, and sends it with every batch. `?lo_test=off` clears it.
 - Scoring never reads the test label; only `ml/train.py` does, to build the real test set.
 - A short guide for testers in the README: browse like a real buyer for 5–10 minutes, use the assistant if you like, and send an enquiry with a made-up number (10 digits starting 6–9) and a made-up email, so the test set holds no real personal data. Two or three people play junk on purpose (broker messages, fake numbers).
 - Target: 30–50 human sessions by 21 Nov (end of Week 3), plus the bot sessions from Part 5.
 
-### Part 2: Simulator v2, features and rules (B)
+### Part 2: Simulator v2, features and rules
 - **`ml/simulator.py` v2:** serious buyers come back 2–4 times over a few days; new "stealth" bots hide `webdriver` and copy a real browser; slow scrapers; shared IPs. Its activity numbers (mouse moves, scrolls, time per page) are checked against the first real sessions, so the model doesn't learn simulator quirks.
 - **`scoring/features.py`:** about 30 numbers per visitor: pages per minute, time on property pages, mouse and touch activity, scripted clicks, form-fill time, repeat visits, visitors sharing the IP, EMI and floor-plan use, details shared in chat, phone and email checks. The same code builds them for training (from the simulator file) and for live scoring (from the database), so the model sees the same numbers in both places.
 - **`scoring/rules.py`**, two kinds of rules:
@@ -211,7 +200,7 @@ Real sessions take calendar time to collect (classmates need a free half hour), 
   - Not a rule at all: lots of visitors from one IP. Colleges, offices and mobile networks put many people behind one address, so this only feeds the ML model.
   - International numbers (NRI buyers) are allowed; only clearly fake numbers count as junk.
 
-### Part 3: Model, intent score, label and reasons (B, C)
+### Part 3: Model, intent score, label and reasons
 - **`ml/train.py`** trains a LightGBM model that answers "is this visitor a bot?". It trains on whole simulated visits and on their first few minutes, because live scoring sees a visit while it is still happening. It prints precision and recall on held-out simulated visits and on the real test set (tester-link visitors in the database), and saves the model and its metrics to `backend/data/model/` (small, committed to git, so nobody has to train before running the backend).
 - **`scoring/model.py`** loads the model and returns `human_prob` (0–1) plus a SHAP value per feature. Without a model file the rules still run and a simple formula stands in, so the demo never breaks.
 - **Intent score** (`scoring/combine.py`), points out of 100: time on property pages (up to 20), repeat visits (up to 15), details shared with the assistant (up to 15: city, BHK, budget, moving within 6 months), EMI calculator (12), floor-plan download (12), a valid enquiry (10), a focused search, i.e. homes in one city and budget (up to 10), filters used (6). Points keep it easy to explain; Week 3's sales feedback can re-weight them.
@@ -226,13 +215,13 @@ Real sessions take calendar time to collect (classmates need a free half hour), 
 - **`scoring/engine.py`** rescores a visitor after every event batch, enquiry and chat message (rules and model take milliseconds), saves the latest score on the visitor, keeps every label change in the existing `scores` table, and sends `score_update` to the dashboard. `POST /scoring/rescore` relabels everyone after a retrain.
 - **Database:** visitors get a few columns for the latest score. A small startup step adds new columns to existing databases, so nobody has to delete theirs.
 
-### Part 4: Dashboard v1 with scores (A)
+### Part 4: Dashboard v1 with scores
 - Visitors table: a label badge (text and icon, never colour alone), the intent score with a small bar, filter tabs with counts (All · Hot · Warm · Cold · Review · Junk · Bot), and sorting by latest activity or highest intent.
 - Visitor panel: "Why this label" with the reasons, then three short blocks: human check (the probability and the top SHAP factors as bars), authenticity (phone, email, name and message checks, plus the visitor type) and intent (where the points came from).
 - Enquiries table: the visitor's label next to each enquiry. The honeypot and fill-time checks move to the backend, so the dashboard and the scoring always agree.
 - A short alert when someone turns `Hot`, and a "Test: genuine" chip on tester sessions.
 
-### Part 5: Playwright bots (B)
+### Part 5: Playwright bots
 `ml/bots/run_bots.py` runs three bots. They drive the Edge or Chrome already installed; `--headed` shows the browser, which is what the live demo uses.
 - **Naive form bot:** fills in every field, the hidden one too, and submits in under a second. The certain rules should catch it.
 - **Stealth form bot:** hides `webdriver`, uses a normal user agent, moves the mouse, scrolls, types with pauses and skips the hidden field. Only its behaviour gives it away, so it is the real test of the ML model.
@@ -240,14 +229,14 @@ Real sessions take calendar time to collect (classmates need a free half hour), 
 - Every bot run opens the site through a `lo_test=bot` link, so its visits join the real test set.
 - `python ml/simulator.py --send http://localhost:8000 --report` prints how many of each kind got each label: our quick end-to-end check.
 
-### Part 6: Assistant: LLM extraction and visitor type (C)
+### Part 6: Assistant: LLM extraction and visitor type
 - **`llm_client.generate_json()`:** asks Claude, Gemini or Groq for JSON that fits a schema, and checks it. Any failure raises `LLMError`, so callers fall back as usual.
 - **`ai/extract.py`:** with a key set, the LLM reads the message plus the last few turns ("same budget but in Bengaluru", "80-85 lakh ke beech", "teen BHK") and returns the same keys as now. The pattern extractor still runs first and fills gaps, and every value is checked (a known city, a sensible budget, BHK 1–6) before it is saved. This adds one short LLM call per chat message.
 - **`ai/classify.py`:** sorts the visitor into end-buyer / investor / tenant / broker / spam from their enquiry message and chat, with a confidence and a one-line reason. It runs in the background after an enquiry or chat message, then the visitor is rescored. Without a key, keyword rules do it ("channel partner", "my clients", "rental yield", a link in the message).
 - **Qualifying flow:** the assistant also asks whether the home is for their own use or an investment (new profile key `purpose`).
 - **Privacy:** phone numbers and emails are masked as now, and names never reach the LLM (name checks are rule-based).
 
-### Contract additions (need the team's OK)
+### Contract additions (need your OK)
 Nothing is renamed or removed and every new field is optional, so nothing that works today breaks. `docs/CONTRACTS.md` is updated in the same commit.
 
 | Where | Addition |
@@ -290,7 +279,7 @@ All of them have ready-made builds for Python 3.14 on Windows (checked on 6 Nov 
 - **The mocked OTP check** waits for Week 3, next to the DPDP consent work.
 
 ### Decisions for you
-1. **Contracts:** are the additions above OK, or should the team see them first?
+1. **Contracts:** are the additions above OK?
 2. **How classmates reach the site:**
    - **Same Wi-Fi (recommended):** everyone in one room opens the site from one laptop that runs the backend and the frontend. No accounts or deploys; I add the steps to the README. Only people in the room can take part.
    - **Deploy early:** Render + Vercel + Neon now instead of in Week 4, so friends can test from home. It means setting up three accounts, and it pulls Week 4 work forward.
@@ -318,15 +307,15 @@ Week 2 finished on 8 Nov, five days early, so Week 3 can start now instead of on
 4. On the dashboard the lead opens with a three-line brief, a next step ("Call now: ..."), a WhatsApp draft in the buyer's language that opens in WhatsApp with one click, one-click site-visit booking, and Genuine / Fake / Converted buttons that the next training run learns from.
 5. Visitors are asked before they are tracked, anyone's data can be deleted, and old data expires.
 
-Same rules as Week 2: six parts, each ending with the tests passing and a quick check, then I save and push it. Every new LLM feature has a template or rule fallback, so the demo works without a key. The owner is in brackets.
+Same rules as Week 2: six parts, each ending with the tests passing and a quick check, then I save and push it. Every new LLM feature has a template or rule fallback, so the demo works without a key.
 
-### Part 1: Simulate traffic and Run a real bot (B, A)
+### Part 1: Simulate traffic and Run a real bot
 - **`POST /demo/simulate`** (`backend/app/api/demo.py`): makes visitors with `ml/simulator.py` (200 bots, 30 junk and 20 genuine by default) and feeds them through the same code as the real API (store, score, visitor type, dashboard updates), spread over about 30 seconds so people can watch. The dashboard gets `simulation_progress` messages and a final `simulation_done` with the scoreboard: for each kind of visitor, how many got each label. One run at a time.
 - **`DELETE /demo/simulated`** removes the visitors the button made, so every rehearsal can start clean. Real and tester visitors are never touched.
 - **`POST /demo/bot`** runs one of the Playwright bots (`ml/bots/run_bots.py --headed`) on the laptop that runs the backend. It works only when the backend runs locally with the `ml/requirements.txt` packages installed; the deployed server says it isn't available there.
 - Dashboard: a **Simulate traffic** button in the header (a small dialog with the three numbers), a progress bar, the scoreboard at the end, **Clear simulated visitors**, and **Run a real bot** with a choice of naive, stealth or scraper.
 
-### Part 2: Assistant v2: LangGraph agent, brochures, EMI and site visits (C, B)
+### Part 2: Assistant v2: LangGraph agent, brochures, EMI and site visits
 The biggest part.
 - **`backend/app/ai/agent.py`:** the assistant becomes a LangGraph graph: *understand*, then *tools*, then *reply*.
   - *understand* is one structured LLM call. It returns the buyer details (the same checked keys as now) and what the visitor wants: homes, a question about one home, an EMI, a brochure question, a site visit, a call from the team, or small talk. It replaces the separate extraction call, so a chat message still makes two LLM calls while the visitor waits. Without a key, the patterns and keywords decide.
@@ -337,7 +326,7 @@ The biggest part.
 - **Site visits:** a new `site_visits` table (home, day, morning / afternoon / evening, status `requested` / `confirmed` / `done` / `cancelled`, and where the booking came from) with `POST /visits`, `GET /visits` and `PATCH /visits/{id}`. A booking needs contact details: a visitor who has sent an enquiry is booked at once; anyone else gets a small form in the chat (name, mobile, consent) instead of being asked for a number in the chat, so phone numbers never pass through the LLM. A requested visit is the strongest buying signal: 15 intent points (intent stays capped at 100). The dashboard hears `visit_booked`.
 - **Languages:** template replies in Hinglish and Hindi, not only English, plus one regional language (decision 2): language detection, city names and number words for the patterns, and template replies. With a key, the LLM already replies in any language.
 
-### Part 3: Smart engagement trigger (B, A, C)
+### Part 3: Smart engagement trigger
 How LeadOps catches genuine buyers who would otherwise leave without a trace.
 - **`backend/app/scoring/nudge.py`** decides after each event batch. An offer goes out when the visitor looks human (`human_prob` 0.8 or more) with intent 40+, has left no contact details, isn't chatting, has spent at least a minute on this visit and is on a property page; at most once per visit and twice a day. Each offer is saved (a new `nudges` table) with what happened to it, so we can report how many offers became leads.
 - **Which offer:** the floor plan on WhatsApp (if they haven't downloaded it), a personal EMI plan (if they used the calculator), a site visit (if they have come back), or otherwise a shortlist of three homes. It's in the visitor's language, from templates, so it's instant and free.
@@ -345,19 +334,19 @@ How LeadOps catches genuine buyers who would otherwise leave without a trace.
 - The SDK records `nudge_shown`, `nudge_accepted` and `nudge_dismissed`, so the visitor's timeline shows the offer; a new stat tile counts buyers found by the assistant.
 - **Send an offer now:** a button on an anonymous Warm or Hot visitor, so a salesperson can trigger the offer by hand. It reaches the browser with the visitor's next event batch, within about 10 seconds while they are active.
 
-### Part 4: Lead brief, follow-ups and sales verdicts (C, A)
+### Part 4: Lead brief, follow-ups and sales verdicts
 - **`backend/app/ai/brief.py`**, `GET /visitors/{id}/brief`: three plain lines about the visitor and a recommended next step with how urgent it is ("Call now: asked for a site visit this Saturday"). The next step comes from rules: Hot with a number, call within the hour; Hot without one, send an offer; Warm, a WhatsApp follow-up today; Review, check the flagged details first; Bot and Junk, nothing. The LLM writes the three lines (templates otherwise), only when a salesperson opens a visitor, and the result is kept until the score changes, so it costs little.
 - **Follow-up drafts**, `POST /visitors/{id}/followup` with `whatsapp` or `email` and a language (the visitor's by default): a short message built from the homes they looked at, the EMI they checked and a site-visit offer. The LLM writes `{name}` and the backend fills in the first name, so names still never reach the LLM. The dashboard shows an editable draft with **Copy**, **Open in WhatsApp** (a `wa.me` click-to-chat link with the text filled in; no WhatsApp account or API needed) and **Open in email**.
 - **Book a site visit** in one click from the visitor panel (day and slot), using Part 2's table.
 - **Sales verdicts:** Genuine, Fake and Converted buttons (with an optional note) on the visitor panel and on each enquiry, saved through the existing `POST /feedback`. A verdict counts at once: Fake makes the visitor `Junk` ("Marked fake by the sales team"), Genuine stops the rules and the model from calling them `Bot`, `Junk` or `Review`, and Converted shows as a chip. `VisitorOut` gets the latest `feedback`.
 - The visitor panel opens with the brief, the next step and these actions, above "Why this label".
 
-### Part 5: Consistency check and learning from the sales team (C, B)
+### Part 5: Consistency check and learning from the sales team
 - **`backend/app/scoring/consistency.py`** compares what visitors say with what they do: a stated budget against the prices of the homes they open (says "under ₹50 L" but opens only homes over ₹1.2 Cr), the stated city and BHK against the homes they open, and "to live in" in one message against "investment" in another. The checks show under "Why this label" and in the brief ("Ask about the budget: ..."). They don't change the label, because real buyers do explore; they're questions for the sales call. With a key, the brief's LLM call also spots contradictions in what the visitor wrote, at no extra call.
 - **Learning from verdicts:** `ml/train.py` reads the sales verdicts from the database: Genuine and Converted count as people, Fake as not genuine. They join the real test set (reported on their own as "sales-verified") and the training data, with extra weight, and `model_info.json` says how many verdicts the model learned from. With 20 or more verdicts it also prints suggested intent points, from how Converted and Fake leads differ, for the team to review; nothing is changed silently.
 - Demo: mark a few leads, retrain, press rescore, and the dashboard shows the new model version "learned from 12 sales verdicts".
 
-### Part 6: Privacy (DPDP Act 2023) and OTP (A, B)
+### Part 6: Privacy (DPDP Act 2023) and OTP
 - **Consent:** SDK 1.3 supports `data-consent="required"` on its script tag: it keeps events in the browser until the site calls `LeadOps.consent(true)`; `LeadOps.consent(false)` drops them and stops tracking, and the choice is remembered. Sites that don't add the attribute work as today. The demo site shows a consent banner (Accept / Decline) and a short privacy notice page: what is collected, why, for how long and how to delete it. The enquiry form keeps its consent box. Decision 1 covers what this means for bot detection.
 - **Retention:** `RETENTION_DAYS` (default 180, because buying a home can take months) in `backend/.env.example`. A clean-up at startup and then daily deletes events, sessions and chat older than that and anonymises old enquiries.
 - **Erasure:** `DELETE /visitors/{id}` removes a visitor and everything about them; a "Delete this visitor's data" button on the visitor panel, with a confirmation step.
@@ -365,7 +354,7 @@ How LeadOps catches genuine buyers who would otherwise leave without a trace.
 - **Dashboard passcode:** when `DASHBOARD_PASSCODE` is set, the dashboard's routes and WebSocket need it, and the dashboard asks for it once per browser session. Locally, with it unset, nothing changes. It must be on before the Week 4 deploy, because the dashboard shows names and phone numbers.
 - The Playwright bots and the tester guide get one more step: accept the banner.
 
-### Contract additions (need the team's OK)
+### Contract additions (need your OK)
 As in Week 2, nothing is renamed or removed, every new field is optional, and `docs/CONTRACTS.md` is updated in the same commit as each part. The one behaviour change, the passcode, applies only when it is set.
 
 | Where | Addition |
@@ -414,11 +403,11 @@ As in Week 2, nothing is renamed or removed, every new field is optional, and `d
 1. **Consent before tracking (DPDP):**
    - **Ask first (recommended):** nothing is sent until the visitor accepts the banner, which fits the DPDP Act's consent rule. A bot that never accepts leaves no behaviour to judge, but its enquiry still faces the form checks (the hidden field, its speed, the details) and goes to `Review` as an enquiry with no browsing. Our Playwright bots will accept the banner, as a real stealth bot would.
    - **Notice only:** tracking starts at once and the banner offers "don't track me". Bot detection stays as strong as today, but the consent story is weaker in front of judges.
-2. **The regional language:** pick one that a teammate reads, so someone can check the replies: Marathi (Pune and Mumbai), Kannada (Bengaluru), Telugu (Hyderabad), or another. Marathi is the default if nobody has a preference.
-3. **Contracts:** are the additions above OK, or should the team see them first?
+2. **The regional language:** pick one that someone you know reads, so the replies can be checked: Marathi (Pune and Mumbai), Kannada (Bengaluru), Telugu (Hyderabad), or another. Marathi is the default if nobody has a preference.
+3. **Contracts:** are the additions above OK?
 4. **One real LLM check:** the LLM features have never run against a real API. If there is a key in `backend/.env`, may I use it once at the end of Part 2 for about 20 chat messages (under $1 on Claude Opus 5.5)? Otherwise every check stays in template mode, as now.
 
-### Team actions this week (not code)
+### Your actions this week (not code)
 - **Real test sessions:** the real test set still has no human sessions, and the target is 30-50 by 21 Nov. One 30-minute session with 10 classmates on the same Wi-Fi (README, "Collecting real test sessions"), each browsing once on a phone and once on a laptop, gives 20; two or three play junk on purpose.
 - **An LLM key for the rehearsals.** Template mode keeps the demo safe, but the agent, the brief and the follow-ups only show their quality with a key. A chat message makes up to three calls: about $0.03 on Claude Opus 5.5 (the default) or under a tenth of a cent on Claude Haiku 5.5 (`LLM_MODEL=claude-haiku-5-5`).
 
@@ -437,13 +426,13 @@ As in Week 2, nothing is renamed or removed, every new field is optional, and `d
 ## Week 4 Build Plan
 Week 3 finished on 19 Nov. On 18 Nov the user asked for the whole project to be completed from this plan, so Week 4 follows the main plan's list: "Deploy, build the analytics page, fix bugs. Final metrics on the real test set. PPT, a 3-minute demo video, and a README with screenshots. Rehearse."
 
-### Part 1: Analytics page (A, B)
+### Part 1: Analytics page
 `/dashboard/analytics`: the funnel (visitors, real people, real contacts, Hot leads), the share of enquiries filtered out, estimated sales hours saved (6 minutes per filtered enquiry, stated on the page), buyers found by the assistant, site visits, and traffic per day. A filter row covers the period and whether simulated traffic counts. Recharts draws the daily chart, and every chart has a table view.
 
-### Part 2: Ready to deploy (B)
-`render.yaml` (backend), `frontend/vercel.json` (site) and `docs/DEPLOY.md` (the steps for Render, Vercel and Neon, which need the team's own accounts). The backend is tested against a real Postgres engine, not only SQLite.
+### Part 2: Ready to deploy
+`render.yaml` (backend), `frontend/vercel.json` (site) and `docs/DEPLOY.md` (the steps for Render, Vercel and Neon, which need your own accounts). The backend is tested against a real Postgres engine, not only SQLite.
 
-### Part 3: Final metrics (B)
+### Part 3: Final metrics
 `ml/evaluate.py` measures the engine on the real test set without retraining and writes `docs/RESULTS.md`, keeping simulated numbers, real bots and real people apart. Nothing is estimated: a group with no sessions says so.
 
 ### Part 4: Documents (everyone)
@@ -452,7 +441,7 @@ Week 3 finished on 19 Nov. On 18 Nov the user asked for the whole project to be 
 ### Part 5: Pitch deck (everyone)
 `docs/LeadOps_pitch.pptx`: problem, solution, live demo, architecture, impact, business model and roadmap, with cited figures for the problem.
 
-### What only the team can do
+### What only you can do
 - **Real test sessions:** 30-50 people browsing through tester links (README, "Collecting real test sessions"), then `ml/evaluate.py`.
 - **Accounts and the deploy:** Render, Vercel and Neon, following `docs/DEPLOY.md`.
 - **One check with a real LLM key:** every LLM path has only run against fakes so far.
@@ -489,7 +478,7 @@ The look:
 4. Bots, tester links, Simulate traffic and the backend tests behave exactly as before.
 5. Everything works at phone width. With "reduce motion" switched on in the browser, nothing animates.
 
-Five parts. Each ends with the build passing and a check, then I save and push it. The owner is in brackets.
+Five parts. Each ends with the build passing and a check, then I save and push it.
 
 ### Addresses after the change
 | Address | Page |
@@ -502,7 +491,7 @@ Five parts. Each ends with the build passing and a check, then I save and push i
 - Old tester links (`/?lo_test=...`) forward to `/demo?lo_test=...`, so links already shared keep working.
 - The front page is never tracked. The SDK (1.4) learns one small option: an entry in `data-exclude-paths` ending in `$` matches only that exact path (`/dashboard,/$`).
 
-### Part 1: Design system (A)
+### Part 1: Design system
 - **Fonts:** Geist and Geist Mono (Google Fonts) replace Archivo. Noto Sans Devanagari stays, for Hindi and Marathi.
 - **Colours:** set once, as tokens in `frontend/src/index.css` (Decision 1). Changing the palette later is a few lines.
 - **Shared pieces:**
@@ -527,11 +516,11 @@ Each masal.ai section, rebuilt for LeadOps:
 | Pricing | Business model (Decision 3) |
 | FAQ | FAQ with real answers: speed, accuracy (as measured), what is stored, DPDP, languages, no LLM key, can a bot fool it |
 | Funnel stripes and "Find the buyers in your database." | A funnel of visitors narrowing to hot leads, a big closing line, **Try the live demo** and **Open the dashboard** |
-| Footer with a giant faded wordmark | The same idea with LEADOPS. Links to the demo, dashboard, analytics, privacy and GitHub, and a team line. No made-up address or phone number |
+| Footer with a giant faded wordmark | The same idea with LEADOPS. Links to the demo, dashboard, analytics, privacy and GitHub, and a copyright line. No made-up address or phone number |
 
 The animated screens are built in HTML and CSS (no pictures) with the demo's fictional homes and names, labelled as illustrations. The front page loads on its own, and the dashboard code loads only when the dashboard opens.
 
-### Part 3: The property site in the new style (A, B)
+### Part 3: The property site in the new style
 - **Homes page (`/demo`):** a dark hero band with the new headline style, pill filters, and cards whose floor-plan drawings use the new colours.
 - **Same features, new look:**
   - the property page, enquiry form, phone check and EMI calculator;
@@ -542,7 +531,7 @@ The animated screens are built in HTML and CSS (no pictures) with the demo's fic
   - the README tester-link table and the classmates' link are updated;
   - the simulator's home path becomes `/demo`. This doesn't change the model: paths aren't model features.
 
-### Part 4: Dashboard and analytics in the new style (A)
+### Part 4: Dashboard and analytics in the new style
 - **Header:** dark, with a pill menu.
 - **Working area:** stays light (white and bone), because tables of names and numbers read better that way, especially on a projector.
 - **New styling:** mono labels, pill filters, and new label badges, cards and tables. The passcode screen and the Simulate traffic panel get it too, and the charts get the new colours.
@@ -579,7 +568,7 @@ No changes to the API, events or WebSocket messages. The SDK gains one optional,
    - **`/leadops`:** nothing else moves, but the main link still opens the property site.
 3. **Pricing:**
    - **The business model in words, no prices (recommended):** for example "pay per qualified lead" or a monthly plan, without numbers we can't back up.
-   - **Proposed plan cards like masal.ai's:** with prices the team chooses.
+   - **Proposed plan cards like masal.ai's:** with prices you choose.
 4. **Pitch deck:** `docs/LeadOps_pitch.pptx` shows the old look.
    - **Refresh its screenshots after Part 4 (recommended).**
    - **Leave it as it is.**

@@ -1,5 +1,5 @@
 """Database engine and sessions: SQLite while developing, Postgres in production (set DATABASE_URL)."""
-# Database deployed on Neon.
+
 import logging
 
 from sqlalchemy import create_engine, event, inspect, text
@@ -45,7 +45,7 @@ def init_db() -> None:
 def _add_missing_columns() -> None:
     """A tiny migration step: ALTER TABLE ... ADD COLUMN for new nullable columns, plus their indexes.
 
-    Enough while the team only ever adds columns. Switch to Alembic if a column is ever renamed or changed.
+    Enough while columns are only ever added. Switch to Alembic if a column is ever renamed or changed.
     """
     inspector = inspect(engine)
     with engine.begin() as connection:
@@ -59,7 +59,6 @@ def _add_missing_columns() -> None:
                 connection.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {column_type}'))
                 logging.getLogger("leadops.db").info("Added column %s.%s", table.name, column.name)
             names = {column.name for column in added}
-            # Create any index that covers a newly added column.
             for index in table.indexes:
                 if names & {column.name for column in index.columns}:
                     index.create(connection, checkfirst=True)

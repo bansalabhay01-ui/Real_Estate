@@ -47,9 +47,11 @@ playwright-report/
 playwright/.cache/
 
 # ---- Claude Code: personal files ----
-# CLAUDE.md and .claude/settings.json are shared with the team, so they ARE committed.
+# CLAUDE.md and .claude/settings.json are committed on purpose.
 .claude/settings.local.json
 CLAUDE.local.md
+# The prompt log (filled by .claude/hooks/log-prompt.mjs) stays on this computer.
+PROMPTS.md
 
 # ---- OS and editors ----
 .DS_Store
