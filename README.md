@@ -298,8 +298,26 @@ cd backend
 .venv\Scripts\python -m pytest        # Mac/Linux: .venv/bin/python -m pytest
 ```
 
-There are more than 400 tests, including one that fails if any dashboard route is left open. They use a temporary database and never call a real LLM. The Claude request shape is checked offline. To run them
-against Postgres, as production uses, set `TEST_DATABASE_URL` to an empty database.
+There are more than 400 tests, including one that fails if any dashboard route is left open. They use a temporary database and never call a real LLM, so they check the code, not the model. The Claude and Groq
+request shapes are checked offline. To run them against Postgres, as production uses, set `TEST_DATABASE_URL` to an empty
+database.
+
+### Checking the real model
+
+`backend/evals/llm_extraction.py` sends 20 buyer messages in four languages to the real LLM, and code marks the city, BHK and
+budget it reads. Run it from `backend/` after changing the model, the prompt or the patterns:
+
+```bash
+.venv\Scripts\python evals/llm_extraction.py --patterns-only   # the keyword patterns alone, no key needed
+.venv\Scripts\python evals/llm_extraction.py                   # the LLM, with the key in backend/.env
+```
+
+| Read by | 10 easy messages | 10 hard messages |
+|---|---|---|
+| Keyword patterns alone | 10 right | 0 right |
+
+The hard ones were picked because the patterns get them wrong ("sawa crore", "कम से कम 80 लाख"), so they show what the LLM
+adds, not how often buyers write like this.
 
 ## Deploy
 
@@ -310,7 +328,8 @@ are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 The assistant works without a key, answering from templates. To use an LLM, put one key in `backend/.env`:
 `ANTHROPIC_API_KEY` (Claude; the default model is `claude-opus-5-5`, and `LLM_MODEL=claude-haiku-5-5` costs much
-less), `GEMINI_API_KEY` or `GROQ_API_KEY`. `GET /health` shows which one is in use. If a call fails, the assistant
+less), `GEMINI_API_KEY` or `GROQ_API_KEY` (the default model is `openai/gpt-oss-120b`; when it is at its rate limit, the
+smaller `openai/gpt-oss-20b` answers). `GET /health` shows which one is in use. If a call fails, the assistant
 falls back to templates, so a demo never breaks. Phone numbers and emails are masked before text reaches an LLM,
 and names are never sent.
 
@@ -341,9 +360,10 @@ With a key, the LLM does three jobs, each falling back to rules if a call fails:
   change. Without a key, keyword rules do this ("on rent", "channel partner", "rental yield"); a confident broker,
   spam or tenant is labelled Junk.
 
-## Owner
+## Team and owner
 
-LeadOps is owned by Abhay Bansal. All rights reserved: no part of it may be copied, used or sold without
+LeadOps was built by a team of three for a national-level hackathon in December 2026. Abhay Bansal built the GenAI layer
+(`backend/app/ai/`) and owns the project. All rights reserved: no part of it may be copied, used or sold without
 written permission. See [LICENSE](LICENSE).
 
 ## Notes
