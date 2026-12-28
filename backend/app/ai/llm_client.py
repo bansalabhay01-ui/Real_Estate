@@ -24,8 +24,14 @@ log = logging.getLogger("leadops.llm")
 DEFAULT_MODELS = {
     "anthropic": "claude-opus-5-5",  # best quality; LLM_MODEL=claude-haiku-5-5 costs much less
     "gemini": "gemini-flash-latest",
-    "groq": "llama-3.3-70b-versatile",
+    "groq": "openai/gpt-oss-120b",  # Groq switched llama-3.3-70b-versatile off on 16 Aug 2026
 }
+
+# Groq's free plan limits each model separately, so a smaller model can answer while the main one is at its limit.
+GROQ_BACKUP_MODEL = "openai/gpt-oss-20b"
+# Groq's gpt-oss models think before they answer, and the thinking uses up the same token limit as the answer. Without extra
+# room a small limit can run out before the JSON is finished, and the call fails.
+GROQ_THINKING_TOKENS = 512
 
 # Claude models that take output_config.effort (older models reject it).
 _EFFORT_MODEL_PREFIXES = (
@@ -38,6 +44,10 @@ _FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "cla
 
 class LLMError(Exception):
     """Any LLM failure: no provider, network error, timeout, rate limit, refusal or empty answer."""
+
+
+class LLMRateLimit(LLMError):
+    """Gemini or Groq said "too many requests" (429)."""
 
 
 class LLMClient:
@@ -172,12 +182,25 @@ class LLMClient:
         return "".join(part.get("text", "") for part in parts if not part.get("thought"))
 
     def _groq(self, system: str, messages: list[dict[str, str]], max_tokens: int, *, json_mode: bool = False) -> str:
+        try:
+            return self._groq_call(self.model, system, messages, max_tokens, json_mode)
+        except LLMRateLimit:
+            if self.model == GROQ_BACKUP_MODEL:
+                raise
+            log.warning("%s is at its Groq limit, asking %s instead", self.model, GROQ_BACKUP_MODEL)
+            return self._groq_call(GROQ_BACKUP_MODEL, system, messages, max_tokens, json_mode)
+
+    def _groq_call(self, model: str, system: str, messages: list[dict[str, str]], max_tokens: int, json_mode: bool) -> str:
         body = {
-            "model": self.model,
+            "model": model,
             "messages": [{"role": "system", "content": system}, *messages],
             "temperature": 0.4,
-            "max_tokens": max_tokens,
+            "max_completion_tokens": max_tokens,
         }
+        if model.startswith("openai/gpt-oss"):  # short replies and small JSON objects need little thinking
+            body["reasoning_effort"] = "low"
+            body["include_reasoning"] = False
+            body["max_completion_tokens"] = max_tokens + GROQ_THINKING_TOKENS
         if json_mode:
             body["response_format"] = {"type": "json_object"}
         headers = {"Authorization": f"Bearer {settings.groq_api_key}"}
@@ -193,6 +216,8 @@ class LLMClient:
             response = httpx.post(url, json=body, headers=headers, timeout=float(settings.llm_timeout_seconds))
         except httpx.HTTPError as exc:
             raise LLMError(f"Could not reach {name} ({exc.__class__.__name__})") from exc
+        if response.status_code == 429:
+            raise LLMRateLimit(f"{name} rate limit reached: {response.text[:300]}")
         if response.status_code >= 400:
             raise LLMError(f"{name} API error {response.status_code}: {response.text[:300]}")
         try:
