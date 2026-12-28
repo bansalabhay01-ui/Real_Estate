@@ -338,6 +338,8 @@ def request_call(turn: Turn) -> Turn:
 def _llm_extras(turn: Turn) -> dict:
     """What the tools found, for the LLM to write from."""
     extras: dict = {"visitor_wants": turn["plan"]["goal"]}
+    if turn["language"] == "hinglish":  # left to itself, the model may answer Roman-script Hindi in Devanagari
+        extras["reply_in"] = "Hinglish: Hindi in Roman letters, no Devanagari"
     if emi := turn.get("emi"):
         extras["emi"] = emi.model_dump()
     if passages := turn.get("passages"):
