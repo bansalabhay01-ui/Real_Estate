@@ -149,6 +149,9 @@ Use null for anything the latest message doesn't say. Earlier messages are only 
 - bhk: the number of bedrooms.
 - budget_min / budget_max: rupees as whole numbers (90 lakh = 9000000, 1.2 crore = 12000000). "Under 90L" is \
 budget_max only; "80 to 90 lakh" sets both.
+- Number words in Hindi and Marathi budgets: sawa / सवा / सव्वा adds a quarter (sawa crore = 1.25 crore = 12500000), \
+dedh / डेढ़ / दीड = 1.5, dhai / ढाई / अडीच = 2.5, saadhe / साढ़े / साडे adds a half (saadhe teen = 3.5), \
+paune / पौने / पावणे takes away a quarter (paune do = 1.75).
 - timeline_months: when they want to move in, in months ("immediately" = 1, "next year" = 12).
 - loan_needed: true if they need a home loan, false if they say they don't.
 - purpose: "own_use" to live in, "investment" to invest or rent out.
