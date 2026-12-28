@@ -3,7 +3,7 @@
 
 # LeadOps
 
-GenAI lead qualification for real estate websites. LeadOps scores every visitor, blocks bots and junk leads, finds genuine buyers (anonymous ones too) and explains each decision so sales can follow up fast. Abhay Bansal built it and owns it (all rights reserved, see `LICENSE`). It was first shown at a national-level hackathon on 4 Dec 2026.
+GenAI lead qualification for real estate websites. LeadOps scores every visitor, blocks bots and junk leads, finds genuine buyers (anonymous ones too) and explains each decision so sales can follow up fast. A team of three built it; Abhay Bansal built the GenAI layer and owns the project (all rights reserved, see `LICENSE`). It was first shown at a national-level hackathon on 4 Dec 2026.
 
 The full plan, features and timeline are in `LEADOPS_PLAN.md`. Read it before any large change.
 
@@ -54,4 +54,4 @@ the user's LLM key isn't spent, their local database stays clean and you can sig
 - LeadOps may be run on Windows, Mac or Linux, so keep scripts cross-platform (Python or Node, not PowerShell-only or bash-only).
 
 ## Owner
-LeadOps belongs to Abhay Bansal alone. Don't list anyone else as its author, owner or team member.
+LeadOps belongs to Abhay Bansal alone.
