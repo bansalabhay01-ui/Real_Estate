@@ -162,3 +162,59 @@ def test_on_a_stage_one_failed_call_is_not_tried_again(monkeypatch):
         wrapper.generate("s", [{"role": "user", "content": "hi"}])
     assert (made["timeout"], made["max_retries"]) == (8.0, 0)
     assert len(sent) == 1
+
+
+# ---------------------------------------------------------------- the Groq request, checked offline too
+
+
+def groq_wrapper(monkeypatch, model: str, *answers) -> tuple[LLMClient, list[dict]]:
+    """A Groq client that gets `answers` one by one, and the list its requests are written to."""
+    import httpx
+
+    from app.ai import llm_client
+
+    waiting, sent = list(answers), []
+
+    def post(url, *, json, headers, timeout):
+        sent.append(json)
+        status, content = waiting.pop(0)
+        return httpx.Response(status, json={"choices": [{"message": {"content": content}}]})
+
+    monkeypatch.setattr(llm_client.httpx, "post", post)
+    wrapper = LLMClient()
+    wrapper.provider, wrapper.model = "groq", model
+    return wrapper, sent
+
+
+def test_groq_leaves_room_for_the_models_thinking(monkeypatch):
+    """gpt-oss thinks first, inside the same token limit, so 512 tokens for the JSON alone could run out."""
+    from app.ai.llm_client import DEFAULT_MODELS
+
+    wrapper, sent = groq_wrapper(monkeypatch, DEFAULT_MODELS["groq"], (200, '{"city": "Pune"}'))
+    assert wrapper.generate_json("extract", [{"role": "user", "content": "Pune mein"}], SCHEMA, max_tokens=512) == {"city": "Pune"}
+    body = sent[0]
+    assert body["model"] == "openai/gpt-oss-120b"
+    assert (body["reasoning_effort"], body["include_reasoning"]) == ("low", False)
+    assert body["max_completion_tokens"] == 1024
+    assert body["response_format"] == {"type": "json_object"}
+    assert json.dumps(SCHEMA) in body["messages"][0]["content"]
+
+
+def test_other_groq_models_get_no_thinking_settings(monkeypatch):
+    wrapper, sent = groq_wrapper(monkeypatch, "some/other-model", (200, "Hello"))
+    assert wrapper.generate("s", [{"role": "user", "content": "hi"}], max_tokens=300) == "Hello"
+    assert sent[0]["max_completion_tokens"] == 300
+    assert "reasoning_effort" not in sent[0] and "include_reasoning" not in sent[0]
+
+
+def test_groqs_smaller_model_steps_in_when_the_main_one_is_at_its_limit(monkeypatch):
+    wrapper, sent = groq_wrapper(monkeypatch, "openai/gpt-oss-120b", (429, ""), (200, "Two homes in Pune."))
+    assert wrapper.generate("s", [{"role": "user", "content": "3BHK in Pune?"}]) == "Two homes in Pune."
+    assert [body["model"] for body in sent] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+
+
+def test_both_groq_models_at_their_limit_is_an_llm_error(monkeypatch):
+    wrapper, sent = groq_wrapper(monkeypatch, "openai/gpt-oss-120b", (429, ""), (429, ""))
+    with pytest.raises(LLMError, match="rate limit"):
+        wrapper.generate("s", [{"role": "user", "content": "hi"}])
+    assert len(sent) == 2
