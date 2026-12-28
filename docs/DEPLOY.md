@@ -23,8 +23,9 @@ settings as the steps below.
 - The dashboard passcode is in Render: open `leadops-api`, then **Environment**, then `DASHBOARD_PASSCODE`. Never delete it or leave it
   empty: the dashboard then stays locked for everyone. To change it, type a new one (at least 12 characters) and save; everyone
   signs in again. `/health` says `"dashboard_passcode_set": true` when it is in place.
-- No LLM key is set, so the assistant answers from templates and nothing is billed. To use a real LLM, add one key in
-  the same **Environment** tab (see "The LLM" in the README) and save; Render then redeploys the backend with it.
+- The assistant uses Groq's free plan. `LLM_PROVIDER` (`groq`), `LLM_MODEL` (`openai/gpt-oss-120b`) and `GROQ_API_KEY` are set in
+  the same **Environment** tab, and `/health` says `"llm": "groq:openai/gpt-oss-120b"`. The plan allows 100 requests a day for each
+  model (Dec 2026), and a chat message uses two or three. Past that the smaller `openai/gpt-oss-20b` answers, then the templates.
 
 ### Putting a change live
 
