@@ -313,6 +313,15 @@ def test_one_llm_call_understands_and_one_replies(client, monkeypatch):
     assert '"emi"' in fake.seen[1][1] and '"visitor_wants": "emi"' in fake.seen[1][1]
 
 
+def test_a_hinglish_message_asks_for_roman_letters(client, monkeypatch):
+    fake = use_llm(monkeypatch, FakeLLM({"goal": "homes", "language": "hinglish"}))
+    say(client, "Pune mein 90 lakh tak 3BHK chahiye")
+    assert '"reply_in": "Hinglish: Hindi in Roman letters, no Devanagari"' in fake.seen[1][1]
+    fake = use_llm(monkeypatch, FakeLLM({"goal": "homes", "language": "hi"}))
+    say(client, "मुझे पुणे में 90 लाख तक 3BHK चाहिए")
+    assert "reply_in" not in fake.seen[1][1]
+
+
 def test_the_llms_answers_are_checked(client, monkeypatch):
     use_llm(monkeypatch, FakeLLM({"goal": "launch_rockets", "down_payment_pct": 400, "rate_pct": -2, "home_name": "No Such Tower", "home_position": 9}))
     data = say(client, "EMI for Aranya Courtyard")
