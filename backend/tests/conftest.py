@@ -20,7 +20,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import auth  # noqa: E402
 from app.api.chat import MESSAGES_PER_IP  # noqa: E402
 from app.main import app  # noqa: E402
-from app.utils import ENQUIRIES_PER_IP  # noqa: E402
+from app.ai.llm_client import CALLS_PER_PERSON  # noqa: E402
+from app.utils import ENQUIRIES_PER_IP, EVENTS_PER_IP  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -47,4 +48,6 @@ def _fresh_limits():
     """Every request in the suite comes from the same test client, so each test starts with the limits unused."""
     MESSAGES_PER_IP.clear()
     ENQUIRIES_PER_IP.clear()
+    EVENTS_PER_IP.clear()
+    CALLS_PER_PERSON.clear()
     auth.WRONG.clear()

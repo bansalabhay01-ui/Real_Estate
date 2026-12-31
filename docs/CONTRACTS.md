@@ -16,7 +16,8 @@ http://localhost:8000/docs when the backend runs.
 ## 1. Event batch: SDK -> `POST /events`
 
 Sent as JSON with `Content-Type: text/plain` (no CORS preflight, and `navigator.sendBeacon` can send it when a
-page closes). Up to 100 events per batch. No request to the API may be over 256 KB (`413`).
+page closes). Up to 100 events per batch. No request to the API may be over 256 KB (`413`). More than 600 batches a minute from one
+IP address get a `429`; a batch counts once more for every full 4 KB, so large ones reach the limit sooner.
 
 ```json
 {
@@ -113,10 +114,14 @@ Response `201`: `{"ok": true, "lead_id": 12, "otp": {"token": "...", "phone": "+
 
 The phone check is mocked for the demo: no SMS is sent and the site shows `demo_code`. `POST /leads/{id}/verify` takes
 `{"token": "...", "code": "482913"}` and answers `{"verified": true, "tries_left": 0}`. Five wrong codes end the check
-(`429`), and a wrong token gets `403`. A verified phone adds the `otp` check and 5 intent points.
+(`429`), and a wrong token gets `403`. A passed check adds the `otp` check but no
+intent points: the code is on the screen, so passing it proves nothing about the number.
 
 - **consent** must be `true`: without it nothing is saved and the answer is `422` (DPDP Act 2023).
-- More than 10 enquiries a minute from one IP address (site visits with new contact details count too) get a `429`.
+- More than 10 enquiries a minute from one IP address (site visits from the website count too) get a `429`.
+- **untracked** (optional, also in `POST /visits`): `true` when the visitor declined tracking or blocks the script. The missing page
+  views then don't count against them, provided the form took at least a second to fill in.
+- A `name` or `phone` of only spaces gets a `422`.
 - **honeypot**: the value of a field hidden from people. Real people leave it empty; form bots fill it.
 - **form_fill_ms**: from the first touch of the form to submit. `0` means the form was sent without typing.
 - **Never reject bot-looking enquiries.** Save them and answer as usual, so scoring can label them and bots
@@ -158,6 +163,9 @@ Request: `{"visitor_id": "...", "session_id": "...", "message": "3BHK under 90L 
 - **action** (optional): what the chat widget shows under the reply. `{"type": "contact_form", "purpose": "site_visit" /
   "callback", "listing_id", "project", "need_contact", "day", "slot"}` asks for what is missing in a form, so phone
   numbers are never typed into the chat; `{"type": "visit_booked", "visit": VisitOut, ...}` confirms a booking.
+- The assistant also cancels and moves the visitor's own visits ("cancel my Saturday visit"). `action` is then `null`, the reply says what
+  changed, and dashboards get `visit_updated`. If it isn't clear which visit is meant, it asks and changes nothing.
+- One IP address can cause `LLM_PERSON_DAILY_LIMIT` LLM calls in 24 hours (60 by default). After that its answers come from templates.
 
 ### Enquiries changed by the sales team
 
@@ -196,7 +204,7 @@ Response `201`, a `VisitOut`: `{id, visitor_id, lead_id, listing_id, project, lo
 slot, status, source, name, phone, created_at, confirmation}`. `status` is `requested`, `confirmed`, `done` or
 `cancelled`. `name` and `phone` are only filled in for the dashboard, and only the dashboard can book with `source: "dashboard"`.
 `confirmation` is a sentence for the visitor in their language. `422` when details are missing or the day
-is outside the next 60 days, `404` for an unknown home.
+is outside the next 60 days, or the visitor already has 10 visits to come, `404` for an unknown home.
 
 ## 4. Routes
 
@@ -317,7 +325,7 @@ Build Plan, and `backend/app/scoring/combine.py`). A sales verdict overrules the
   `null`. A confident (0.7+) broker, spam or tenant is `Junk`, or `Review` with intent 70+.
 
 Intent points: time on property pages (up to 20), repeat visits (up to 15), details shared with the assistant (up to
-15), EMI calculator (12), floor plan (12), a valid enquiry (10), a verified phone (5), a focused search (up to 10), filters (6)
+15), EMI calculator (12), floor plan (12), a valid enquiry (10), a focused search (up to 10), filters (6)
 and a requested site visit (15), capped at 100. `VisitorDetailOut` also lists the visitor's `site_visits`.
 
 `VisitorDetailOut.score_detail` (only in `GET /visitors/{id}`):

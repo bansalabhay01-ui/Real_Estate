@@ -260,7 +260,7 @@ def _activity_times(record: dict) -> list[float]:
 def add_network_counts(records: list[dict]) -> None:
     """Fill record["network"] across a whole dataset, the way engine.py counts it live from the database."""
     seen_at: dict[str, list[tuple[float, str]]] = defaultdict(list)  # ip -> [(time, visitor_id)]
-    phones: dict[str, set[str]] = defaultdict(set)
+    phones: dict[str, dict[str, float]] = defaultdict(dict)  # number -> {visitor_id: when they first sent it}
     for record in records:
         visitor = record["visitor_id"]
         for session in record.get("sessions") or []:
@@ -271,7 +271,8 @@ def add_network_counts(records: list[dict]) -> None:
             if lead.get("ip") and isinstance(lead.get("client_ts"), (int, float)):
                 seen_at[lead["ip"]].append((lead["client_ts"], visitor))
             if key := phone_digits(lead.get("phone")):
-                phones[key].add(visitor)
+                at = lead["client_ts"] if isinstance(lead.get("client_ts"), (int, float)) else math.inf
+                phones[key][visitor] = min(at, phones[key].get(visitor, math.inf))
     for record in records:
         times = _activity_times(record)
         ips = {s["ip"] for s in record.get("sessions") or [] if s.get("ip")} | {
@@ -284,7 +285,8 @@ def add_network_counts(records: list[dict]) -> None:
         else:
             ip_visitors = NAN
         keys = [phone_digits(lead.get("phone")) for lead in record.get("leads") or []]
-        phone_visitors = max((len(phones[key]) for key in keys if key), default=0)
+        order = [sorted(phones[key], key=phones[key].get) for key in keys if key]  # whoever sent a number first counts 1
+        phone_visitors = max((senders.index(record["visitor_id"]) + 1 for senders in order), default=0)
         record["network"] = {"ip_visitors": ip_visitors, "phone_visitors": phone_visitors}
 
 

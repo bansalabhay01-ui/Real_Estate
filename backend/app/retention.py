@@ -24,6 +24,11 @@ _DAY_SECONDS = 86_400
 ERASED_NAME, ERASED_PHONE = "Deleted", "deleted"
 
 
+def is_erased(lead: Lead) -> bool:
+    """An enquiry past the retention period: kept as a count, without any personal detail."""
+    return lead.phone == ERASED_PHONE
+
+
 def erase_visitors(db: Session, visitor_ids: list[str]) -> int:
     """Delete these visitors and everything linked to them. Returns how many visitors were removed.
 
@@ -66,6 +71,12 @@ def purge_old(days: int) -> dict[str, int]:
         db.execute(update(Visitor).where(Visitor.last_seen < cutoff).values(
             profile={}, context={}, last_ip=None, user_agent=None, feedback_note=None, brief=None,
         ))  # fmt: skip
+        # Reasons can repeat what a buyer told us, so the old ones go too. The label and the numbers stay.
+        db.execute(update(Score).where(Score.created_at < cutoff).values(reasons=[]))
+        for visitor in db.scalars(select(Visitor).where(Visitor.last_seen < cutoff, Visitor.label.is_not(None))):
+            if visitor.score and visitor.score.get("reasons"):
+                kept = {key: value for key, value in visitor.score.items() if key != "detail"}
+                visitor.score = {**kept, "reasons": [], "summary": visitor.label}
         db.commit()
     return {"visitors": visitors, "events": events, "chat": chat, "sessions": sessions, "enquiries": enquiries}
 

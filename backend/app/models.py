@@ -144,6 +144,7 @@ class Lead(Base):
     client_ts: Mapped[int | None] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), default="new")  # new / contacted / in_progress / closed
     source: Mapped[str | None] = mapped_column(String(20))  # form / assistant_offer / chat / sales (older rows: empty, a form)
+    untracked: Mapped[bool | None] = mapped_column(Boolean)  # the website said tracking was declined or blocked
     phone_verified: Mapped[bool | None] = mapped_column(Boolean)  # the buyer entered the OTP (mocked in the demo)
     otp_code: Mapped[str | None] = mapped_column(String(6))
     otp_token: Mapped[str | None] = mapped_column(String(32))

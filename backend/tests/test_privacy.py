@@ -118,9 +118,9 @@ def test_a_right_code_verifies_the_phone(client):
     assert answer == {"verified": True, "tries_left": 0}
     detail = client.get(f"/visitors/{visitor_id}").json()
     assert detail["leads"][0]["phone_verified"] is True
-    assert {"check": "otp", "ok": True, "text": "Phone verified by OTP"} in detail["leads"][0]["checks"]
+    assert {"check": "otp", "ok": True, "text": "Phone check done (demo: no SMS was sent)"} in detail["leads"][0]["checks"]
     points = {point["signal"]: point["points"] for point in detail["score_detail"]["intent"]["points"]}
-    assert points["phone_verified"] == 5
+    assert "phone_verified" not in points  # the code was on the screen: it proves nothing
 
 
 def test_wrong_codes_run_out(client):
@@ -145,3 +145,33 @@ def test_the_code_is_never_shown_on_the_dashboard(client):
     visitor_id, lead = enquiry(client)
     detail = client.get(f"/visitors/{visitor_id}").text
     assert lead["otp"]["demo_code"] not in detail and lead["otp"]["token"] not in detail
+
+
+# ---------------------------------------------------------------- after the retention period
+
+
+def test_a_returning_buyer_is_not_junk_once_the_old_enquiry_is_anonymised(client):
+    from app.scoring.engine import score_visitor
+
+    visitor_id, lead = enquiry(client, "9823055512")
+    with SessionLocal() as db:
+        db.get(Lead, lead["lead_id"]).created_at = utcnow() - timedelta(days=200)
+        db.commit()
+    purge_old(180)
+    assert score_visitor(visitor_id).visitor.label != "Junk"
+    assert client.get(f"/leads/{lead['lead_id']}").json()["checks"] == []
+
+
+def test_old_reasons_go_with_the_personal_data(client):
+    visitor_id, lead = enquiry(client, "9999999999")
+    old = utcnow() - timedelta(days=200)
+    with SessionLocal() as db:
+        db.get(Lead, lead["lead_id"]).created_at = db.get(Visitor, visitor_id).last_seen = old
+        for row in db.query(Score).filter_by(visitor_id=visitor_id):
+            row.created_at = old
+        db.commit()
+    purge_old(180)
+    with SessionLocal() as db:
+        saved = db.get(Visitor, visitor_id)
+        assert saved.label == "Junk" and saved.score["reasons"] == [] and "detail" not in saved.score
+        assert all(row.reasons == [] for row in db.query(Score).filter_by(visitor_id=visitor_id))

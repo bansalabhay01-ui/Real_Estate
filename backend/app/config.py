@@ -79,6 +79,7 @@ class Settings:
     gemini_api_key: str
     groq_api_key: str
     llm_daily_limit: int  # LLM calls allowed in any 24 hours, so a flood of chat messages can't run up the bill; 0: no limit
+    llm_person_daily_limit: int  # of those, how many one IP address may use, so one visitor can't use them all up; 0: no limit
     llm_timeout_seconds: int  # how long one LLM call may take before a template answers instead
     llm_retries: int  # how often a Claude call that failed is tried again; 0 on a stage, where waiting is worse than a template
     dashboard_passcode: str  # empty: the dashboard stays locked (auth.py)
@@ -102,6 +103,7 @@ settings = Settings(
     gemini_api_key=_env("GEMINI_API_KEY"),
     groq_api_key=_env("GROQ_API_KEY"),
     llm_daily_limit=_whole_number("LLM_DAILY_LIMIT", 1000),
+    llm_person_daily_limit=_whole_number("LLM_PERSON_DAILY_LIMIT", 60),
     llm_timeout_seconds=max(1, _whole_number("LLM_TIMEOUT_SECONDS", 15)),
     llm_retries=_whole_number("LLM_RETRIES", 1),
     dashboard_passcode=read_passcode(os.environ)[0],

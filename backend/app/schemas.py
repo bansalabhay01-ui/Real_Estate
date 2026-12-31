@@ -405,8 +405,8 @@ class LeadIn(BaseModel):
     visitor_id: ClientId | None = None
     session_id: ClientId | None = None
     listing_id: Annotated[str | None, _clip(32)] = None
-    name: Annotated[str, Field(min_length=1), _clip(100)]
-    phone: Annotated[str, Field(min_length=1), _clip(32)]
+    name: Annotated[str, Field(min_length=1), _clip(100), _Text]
+    phone: Annotated[str, Field(min_length=1), _clip(32), _Text]
     email: Annotated[str | None, _clip(200)] = None
     message: Annotated[str | None, _clip(2000)] = None
     consent: bool = False  # "I agree to be contacted" (DPDP Act 2023)
@@ -415,6 +415,7 @@ class LeadIn(BaseModel):
     client_ts: BrowserTime = None
     page_url: Annotated[str | None, _clip(2000)] = None
     source: str | None = None  # form (the default) / assistant_offer / chat
+    untracked: bool = False  # the visitor declined tracking or blocks the script, so there are no page views to expect
 
     @field_validator("source", mode="before")
     @classmethod
@@ -572,6 +573,7 @@ class VisitIn(BaseModel):
     consent: bool = False
     honeypot: Annotated[str | None, _clip(500)] = None
     form_fill_ms: Milliseconds = None
+    untracked: bool = False  # as in LeadIn
 
 
 class VisitUpdate(BaseModel):

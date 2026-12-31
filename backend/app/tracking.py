@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from .db import SessionLocal
 from .listings import get_listing, home_on_record, locality_index
 from .models import ChatMessage, Event, Feedback, Lead, Nudge, Score, SiteVisit, Visitor, VisitSession
-from .retention import erase_visitors
+from .retention import erase_visitors, is_erased
 from .schemas import (
     SALES_SOURCE,
     BuyerDetailsIn,
@@ -50,6 +50,7 @@ from .utils import automation_hints, device_from_ua, short_day, today_ist, utcno
 DETAIL_EVENT_LIMIT = 200
 MAX_VISIT_DAYS = 60  # how far ahead a site visit can be booked
 MAX_OTP_TRIES = 5
+MAX_OPEN_VISITS = 10  # site visits to come that one visitor may have booked; the sales team can add more
 # The server makes these IDs itself: a buyer the sales team added by hand, an enquiry that came without the tracking script,
 # and simulated traffic. A browser may not claim one, or a bot could pass for any of them.
 SALES_PREFIX, NO_SDK_PREFIX, SIM_PREFIX = "sales-", "nosdk-", "sim-"
@@ -87,7 +88,7 @@ def score_out(saved: dict | None) -> ScoreOut | None:
 def lead_out(lead: Lead, label: str | None = None, verdict: str | None = None) -> LeadOut:
     fields = {"phone": lead.phone, "email": lead.email, "name": lead.name, "message": lead.message,
               "honeypot": lead.honeypot, "form_fill_ms": lead.form_fill_ms, "phone_verified": lead.phone_verified}
-    checks = [LeadCheckOut(**check) for check in lead_checks(fields)]
+    checks = [] if is_erased(lead) else [LeadCheckOut(**check) for check in lead_checks(fields)]
     extra = {"label": label, "checks": checks, "source": lead.source or "form", "verdict": verdict, "phone_verified": bool(lead.phone_verified)}
     return LeadOut.model_validate(lead).model_copy(update=extra)
 
@@ -182,8 +183,11 @@ def store_event_batch(batch: EventBatchIn, ip: str | None, user_agent: str | Non
         visitor.event_count += len(batch.events)
         visitor.site = batch.site or visitor.site
         visitor.last_ip = ip or visitor.last_ip
-        visitor.user_agent = user_agent or visitor.user_agent
-        visitor.context = batch.context.model_dump(exclude_none=True)
+        # Once a browser has shown that a script drives it, a later batch that says otherwise doesn't clear it.
+        before = visitor.context or {}
+        if "automation_user_agent" not in automation_hints(visitor.user_agent, {}):
+            visitor.user_agent = user_agent or visitor.user_agent
+        visitor.context = batch.context.model_dump(exclude_none=True) | ({"webdriver": True} if before.get("webdriver") else {})
         last_path = next((item.path for item in reversed(batch.events) if item.path), None)
         if last_path:
             visitor.last_path = last_path
@@ -218,6 +222,7 @@ def store_lead(payload: LeadIn, ip: str | None, user_agent: str | None) -> tuple
             client_ts=payload.client_ts,
             status="new",
             source=payload.source or "form",
+            untracked=payload.untracked,
             created_at=now,
         )
         db.add(lead)
@@ -367,6 +372,8 @@ def save_site_visit(visitor_id: str, lead_id: int | None, listing_id: str, day: 
             SiteVisit.visitor_id == visitor_id, SiteVisit.listing_id == listing_id, SiteVisit.day == day, SiteVisit.status != "cancelled",
         ))  # fmt: skip
         if visit is None:
+            if source == "assistant" and len(_open_visits(db, visitor_id)) >= MAX_OPEN_VISITS:
+                raise VisitProblem(422, "You already have many visits booked. The sales team will call you to plan them.")
             visit = SiteVisit(visitor_id=visitor_id, lead_id=lead_id, listing_id=listing_id, day=day, slot=slot, status="requested",
                               source=source, created_at=utcnow())  # fmt: skip
             db.add(visit)
@@ -379,6 +386,32 @@ def save_site_visit(visitor_id: str, lead_id: int | None, listing_id: str, day: 
         return visit_out(visit, db.get(Lead, visit.lead_id) if visit.lead_id else None)
 
     return run_in_session(work)
+
+
+def _open_visits(db: Session, visitor_id: str) -> list[SiteVisit]:
+    return list(db.scalars(select(SiteVisit).where(
+        SiteVisit.visitor_id == visitor_id, SiteVisit.day >= today_ist(), SiteVisit.status.in_(("requested", "confirmed")),
+    ).order_by(SiteVisit.day, SiteVisit.id)))  # fmt: skip
+
+
+def open_visits(visitor_id: str | None) -> list[VisitOut]:
+    """The visits this visitor still has to come, soonest first."""
+    if not visitor_id:
+        return []
+    with SessionLocal() as db:
+        return [visit_out(row, db.get(Lead, row.lead_id) if row.lead_id else None) for row in _open_visits(db, visitor_id)]
+
+
+def change_own_visit(visitor_id: str, visit_id: int, **values) -> VisitOut | None:
+    """A visitor cancels or moves a visit of their own through the assistant."""
+    with SessionLocal() as db:
+        visit = db.get(SiteVisit, visit_id)
+        if visit is None or visit.visitor_id != visitor_id:
+            return None
+        for key, value in values.items():
+            setattr(visit, key, value)
+        db.commit()
+        return visit_out(visit, db.get(Lead, visit.lead_id) if visit.lead_id else None)
 
 
 def request_visit(payload: VisitIn, ip: str | None, user_agent: str | None) -> tuple[VisitOut, LeadOut | None]:
@@ -403,6 +436,7 @@ def request_visit(payload: VisitIn, ip: str | None, user_agent: str | None) -> t
             visitor_id=payload.visitor_id, session_id=payload.session_id, listing_id=home.id, name=payload.name.strip(),
             phone=payload.phone.strip(), email=payload.email, message=f"Asked for a site visit to {home.project}", consent=True,
             honeypot=payload.honeypot, form_fill_ms=payload.form_fill_ms, client_ts=int(time.time() * 1000), source=payload.lead_source,
+            untracked=payload.untracked,
         )  # fmt: skip
         new_lead, _ = store_lead(details, ip, user_agent)
         visitor_id, lead_id = new_lead.visitor_id, new_lead.id

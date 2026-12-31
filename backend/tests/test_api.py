@@ -246,3 +246,38 @@ def test_odd_input_never_costs_a_batch_or_an_enquiry(client):
 
     assert client.post("/chat", json={"visitor_id": visitor_id, "message": "3BHK\x00 in Pune"}).status_code == 200
     assert client.post("/feedback", json={"visitor_id": visitor_id, "label": "genuine", "note": "ok\x00"}).status_code == 201
+
+
+# ---------------------------------------------------------------- labels that must not be unfair, or easy to shake off
+
+
+def _label(client, visitor_id):
+    detail = client.get(f"/visitors/{visitor_id}").json()
+    return detail["visitor"]["label"], {signal["code"] for signal in detail["score_detail"]["signals"]}
+
+
+def _enquire(client, **fields):
+    body = {"name": "Rohan Kulkarni", "phone": f"98{uuid.uuid4().int % 10**8:08d}", "consent": True, "form_fill_ms": 14_000, **fields}
+    lead_id = client.post("/leads", json=body).json()["lead_id"]
+    return client.get(f"/leads/{lead_id}").json()["visitor_id"]
+
+
+def test_declining_tracking_does_not_count_against_a_buyer(client):
+    assert _label(client, _enquire(client, untracked=True)) == ("Cold", set())
+    assert "no_browsing_enquiry" in _label(client, _enquire(client))[1]
+    assert "no_browsing_enquiry" in _label(client, _enquire(client, untracked=True, form_fill_ms=0))[1]  # no person fills it in at once
+
+
+def test_reusing_a_buyers_number_does_not_mark_the_buyer(client):
+    number = f"97{uuid.uuid4().int % 10**8:08d}"
+    senders = [_enquire(client, phone=number, visitor_id=str(uuid.uuid4()), untracked=True) for _ in range(3)]
+    _enquire(client, phone=number, visitor_id=senders[0], untracked=True)  # the first one writes again
+    assert "shared_phone" not in _label(client, senders[0])[1]
+    assert "shared_phone" in _label(client, senders[2])[1]
+
+
+def test_an_automated_browser_cannot_take_it_back(client):
+    visitor_id, session_id = str(uuid.uuid4()), str(uuid.uuid4())
+    send_events(client, visitor_id, session_id, [{"type": "page_view", "path": "/"}], context={"webdriver": True, "languages": 2})
+    send_events(client, visitor_id, session_id, [{"type": "page_view", "path": "/"}], context={"webdriver": False, "languages": 2})
+    assert _label(client, visitor_id)[0] == "Bot"

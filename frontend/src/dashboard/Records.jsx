@@ -285,7 +285,7 @@ function LeadForm({ lead, visitorId, onDone, onClose }) {
           </label>
         )}
         {lead?.phone_verified && (
-          <p className="mt-3 text-xs text-muted">This number was verified. A different number will have to be verified again.</p>
+          <p className="mt-3 text-xs text-muted">This number passed the demo phone check (no SMS was sent). A different number will have to pass it again.</p>
         )}
         <DialogButtons busy={busy} problem={problem} saveText={lead ? "Save changes" : "Add the enquiry"} onClose={onClose} />
       </form>

@@ -76,7 +76,7 @@ function Preview() {
 const STAGES = [
   { name: "All visitors", note: "everyone who opened the site", items: ["Scraper: 14 pages in 20 seconds", "Buyer from Pune: 3 homes", "Form bot: no browsing at all"] },
   { name: "Real people", note: "bots are gone", items: ["Buyer from Pune: 3 homes", "Broker: 11 homes in 4 cities"] },
-  { name: "Real contacts", note: "fake details and brokers are gone", items: ["Buyer from Pune: number checked by OTP"] },
+  { name: "Real contacts", note: "fake details and brokers are gone", items: ["Buyer from Pune: a real-looking mobile number"] },
   { name: "Hot leads", note: "worth a call today", items: ["Buyer from Pune: intent 80"] },
 ];
 

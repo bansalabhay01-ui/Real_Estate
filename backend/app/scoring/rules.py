@@ -136,7 +136,7 @@ def check_email(raw: str | None) -> Check:
     letters = re.sub(r"[^a-z]", "", local)
     placeholder_local = letters in _JUNK_EMAIL_LOCALS or (len(letters) >= 3 and len(set(letters)) == 1)
     if domain in _PLACEHOLDER_DOMAINS or placeholder_local:
-        return Check("fake", f"a placeholder address ({text})")
+        return Check("fake", "a placeholder address")
     if domain in disposable_domains() or any(domain.endswith("." + d) for d in disposable_domains()):
         return Check("disposable", f"a throwaway email domain ({domain})")
     return Check("ok")
@@ -181,11 +181,11 @@ def lead_checks(lead: dict) -> list[dict]:
     phone_text = {"mobile": "Valid mobile number", "international": "International number"}
     checks.append({"check": "phone", "ok": phone.kind in phone_text, "text": phone_text.get(phone.kind, f"Phone: {phone.reason}")})
     if lead.get("phone_verified"):
-        checks.append({"check": "otp", "ok": True, "text": "Phone verified by OTP"})
+        checks.append({"check": "otp", "ok": True, "text": "Phone check done (demo: no SMS was sent)"})
     email = check_email(lead.get("email"))
     if email.kind != "none":
         checks.append({"check": "email", "ok": email.kind == "ok", "text": "Real-looking email" if email.kind == "ok" else f"Email: {email.reason}"})
-    name_ok = not is_junk_text(lead.get("name"))
+    name_ok = bool((lead.get("name") or "").strip()) and not is_junk_text(lead.get("name"))
     checks.append({"check": "name", "ok": name_ok, "text": "Real-looking name" if name_ok else "Placeholder name"})
     if (lead.get("message") or "").strip():
         found = check_message(lead.get("message"))
@@ -235,7 +235,7 @@ def evaluate(record: dict, features: dict) -> list[Signal]:
         add(Signal("scripted_clicks", BOT, STRONG, f"{count} click{'s were' if count > 1 else ' was'} made by a script, none by a person"))
     if features.get("fast_pages", 0) >= SCRAPE_PAGES:
         add(Signal("scraping", BOT, STRONG, f"Opened {int(features['fast_pages'])} pages, spending under 2 seconds on each"))
-    if sent and features.get("page_views", 0) == 0:
+    if sent and features.get("page_views", 0) == 0 and not all(_said_untracked(lead) for lead in sent):
         add(Signal("no_browsing_enquiry", BOT, STRONG,
                    "Sent an enquiry without loading a single page (posted straight to the API, or the script was blocked)"))
 
@@ -245,7 +245,7 @@ def evaluate(record: dict, features: dict) -> list[Signal]:
         if phone.kind in ("fake", "invalid"):
             add(Signal("fake_phone", JUNK, CERTAIN, f"The phone number can't be real: {phone.reason}"))
         if is_junk_text(lead.get("name")):
-            add(Signal("junk_name", JUNK, CERTAIN, f'The name is a placeholder ("{(lead.get("name") or "").strip()[:20]}")'))
+            add(Signal("junk_name", JUNK, CERTAIN, "The name is a placeholder, not a real name"))
         email = check_email(lead.get("email"))
         if email.kind == "fake":
             add(Signal("fake_email", JUNK, CERTAIN, f"The email is {email.reason}"))
@@ -258,9 +258,15 @@ def evaluate(record: dict, features: dict) -> list[Signal]:
         signals.extend(s for s in check_message(message.get("text")) if s.code in ("spam_message", "broker_message"))
     shared = (record.get("network") or {}).get("phone_visitors", 0)
     if leads and shared >= SHARED_PHONE_VISITORS:
-        add(Signal("shared_phone", JUNK, STRONG, f"The same phone number came from {shared} different visitors"))
+        add(Signal("shared_phone", JUNK, STRONG, f"{shared - 1} other visitors had already sent this phone number"))
 
     return _dedupe(signals)
+
+
+def _said_untracked(lead: dict) -> bool:
+    """The website said this buyer declined tracking (or blocks the script), so missing page views mean nothing. Anyone can claim
+    that, so it only counts when the form also took a person's time to fill in."""
+    return bool(lead.get("untracked")) and (lead.get("form_fill_ms") or 0) >= FAST_FORM_MS
 
 
 def _ua_name(record: dict) -> str:

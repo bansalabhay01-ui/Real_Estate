@@ -17,9 +17,11 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..ai.classify import classify
+from ..ai.llm_client import CALLS_PER_PERSON
 from ..db import SessionLocal
 from ..models import ChatMessage, Event, Lead, Score, SiteVisit, Visitor, VisitSession
 from ..realtime import hub
+from ..retention import is_erased
 from ..schemas import SALES_SOURCE, VisitorOut
 from ..tracking import list_leads, list_visitors, visitor_out
 from ..utils import utcnow
@@ -111,11 +113,12 @@ def known_type(saved: dict | None) -> dict | None:
     return {key: value for key, value in saved.items() if key != "text_hash"}
 
 
-def classify_visitor(visitor_id: str, *, use_llm: bool = True) -> ScoreUpdate | None:
+def classify_visitor(visitor_id: str, *, use_llm: bool = True, address: str | None = None) -> ScoreUpdate | None:
     """Work out the visitor type from their messages (the LLM, or keywords), save it and rescore.
 
     Skipped when the messages haven't changed since the last time, so a rescore never pays for another LLM call.
-    use_llm=False keeps to the keyword rules (simulated traffic must never spend LLM credits).
+    use_llm=False keeps to the keyword rules (simulated traffic must never spend LLM credits), and never replaces what the LLM
+    said before. address: whose daily share of LLM calls this uses; None (the sales team, the server) has no limit.
     """
     with SessionLocal() as db:
         visitor = db.get(Visitor, visitor_id)
@@ -131,6 +134,9 @@ def classify_visitor(visitor_id: str, *, use_llm: bool = True) -> ScoreUpdate | 
     digest = hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()[:16]  # spots unchanged messages, nothing more
     if saved.get("text_hash") == digest:
         return None
+    use_llm = use_llm and (address is None or CALLS_PER_PERSON.allow(address))
+    if not use_llm and saved.get("source") == "llm":
+        return None  # the hash stays old, so the next turn with the LLM reads the new messages too
     result = classify(texts, profile, use_llm=use_llm)  # may call the LLM: no database session is open
     with SessionLocal() as db:
         visitor = db.get(Visitor, visitor_id)
@@ -141,19 +147,19 @@ def classify_visitor(visitor_id: str, *, use_llm: bool = True) -> ScoreUpdate | 
     return score_safely(visitor_id)
 
 
-def classify_safely(visitor_id: str | None, *, use_llm: bool = True) -> ScoreUpdate | None:
+def classify_safely(visitor_id: str | None, *, use_llm: bool = True, address: str | None = None) -> ScoreUpdate | None:
     if not visitor_id:
         return None
     try:
-        return classify_visitor(visitor_id, use_llm=use_llm)
+        return classify_visitor(visitor_id, use_llm=use_llm, address=address)
     except Exception:
         log.exception("Classifying visitor %s failed", visitor_id)
         return None
 
 
-async def classify_in_background(visitor_id: str | None) -> None:
+async def classify_in_background(visitor_id: str | None, address: str | None = None, use_llm: bool = True) -> None:
     """Run after the response is sent (FastAPI BackgroundTasks), so a slow LLM never delays a visitor."""
-    update = await run_in_threadpool(classify_safely, visitor_id)
+    update = await run_in_threadpool(classify_safely, visitor_id, use_llm=use_llm, address=address)
     if update:
         await publish(None, update)
 
@@ -195,6 +201,7 @@ def load_record(db: Session, visitor_id: str) -> dict | None:
             "props": event.props or {},
         })  # fmt: skip
     leads = db.scalars(select(Lead).where(Lead.visitor_id == visitor_id).order_by(Lead.id)).all()
+    leads = [lead for lead in leads if not is_erased(lead)]  # past the retention period: "deleted" is not a fake number
     chat = db.scalars(
         select(ChatMessage).where(ChatMessage.visitor_id == visitor_id, ChatMessage.role == "user").order_by(ChatMessage.id)
     ).all()
@@ -209,6 +216,7 @@ def load_record(db: Session, visitor_id: str) -> dict | None:
                 "session_id": lead.session_id, "listing_id": lead.listing_id, "name": lead.name, "phone": lead.phone,
                 "email": lead.email, "message": lead.message, "consent": lead.consent, "honeypot": lead.honeypot,
                 "form_fill_ms": lead.form_fill_ms, "ip": lead.ip, "phone_verified": bool(lead.phone_verified), "source": lead.source,
+                "untracked": bool(lead.untracked),
                 "client_ts": lead.client_ts if lead.client_ts is not None else _ms(lead.created_at),
             }
             for lead in leads
@@ -222,8 +230,8 @@ def load_record(db: Session, visitor_id: str) -> dict | None:
 
 
 def network_counts(db: Session, record: dict, *, anchor: datetime) -> dict:
-    """Visitors sharing this visitor's IPs over the 24 hours before its last activity, and visitors who sent the
-    same phone number. features.add_network_counts() counts the same way for training data."""
+    """Visitors sharing this visitor's IPs over the 24 hours before its last activity, and how many visitors had sent the same
+    phone number by the time this one did: whoever sent it first counts 1, so nobody can mark a real buyer by reusing theirs. features.add_network_counts() counts the same way for training data."""
     ips = {s["ip"] for s in record["sessions"] if s["ip"]} | {lead["ip"] for lead in record["leads"] if lead["ip"]}
     ip_visitors = NAN
     if ips:
@@ -241,7 +249,8 @@ def network_counts(db: Session, record: dict, *, anchor: datetime) -> dict:
         # Enquiries added by the sales team aren't other visitors.
         rows = db.execute(select(Lead.visitor_id, Lead.phone).where(
             Lead.phone.like(f"%{key[-4:]}%"), or_(Lead.source.is_(None), Lead.source != SALES_SOURCE),
-        )).all()  # fmt: skip
-        same = {visitor for visitor, phone in rows if phone_digits(phone) == key}
-        phone_visitors = max(phone_visitors, len(same))
+        ).order_by(Lead.id)).all()  # fmt: skip
+        senders = list(dict.fromkeys(visitor for visitor, phone in rows if phone_digits(phone) == key))  # in the order they came
+        if record["visitor_id"] in senders:
+            phone_visitors = max(phone_visitors, senders.index(record["visitor_id"]) + 1)
     return {"ip_visitors": ip_visitors, "phone_visitors": phone_visitors}

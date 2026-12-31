@@ -62,8 +62,8 @@ class RateLimit:
         self._hits: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
-    def allow(self, key: str) -> bool:
-        """Count a hit for this key, unless it is over the limit. A limit of 0 means no limit."""
+    def allow(self, key: str, cost: int = 1) -> bool:
+        """Count `cost` hits for this key, unless that goes over the limit. A limit of 0 means no limit."""
         if self.limit <= 0:
             return True
         now = time.monotonic()
@@ -73,9 +73,9 @@ class RateLimit:
             hits = self._hits.setdefault(key, deque())
             while hits and now - hits[0] >= self.window_s:
                 hits.popleft()
-            if len(hits) >= self.limit:
+            if len(hits) + cost > self.limit:
                 return False
-            hits.append(now)
+            hits.extend([now] * cost)
             return True
 
     def clear(self) -> None:
@@ -85,6 +85,10 @@ class RateLimit:
 
 # Enquiries from one address, by the form or with a site visit. Several buyers can share an office, college or mobile network.
 ENQUIRIES_PER_IP = RateLimit(10, 60)
+# Event batches from one address. One visitor sends about 15 small batches a minute, and an office or college can share an
+# address. Every started 4 KB counts as one, so big batches can't fill the database either.
+EVENTS_PER_IP = RateLimit(600, 60)
+EVENT_UNIT_BYTES = 4096
 TOO_MANY_ENQUIRIES = "Too many enquiries at once. Wait a minute, then try again."
 
 

@@ -46,7 +46,7 @@ async def create_lead(payload: LeadIn, request: Request, background: BackgroundT
     await hub.broadcast({"type": "lead_created", "lead": lead.model_dump(mode="json")})
     await publish(visitor, update)
     if payload.message:
-        background.add_task(classify_in_background, lead.visitor_id)
+        background.add_task(classify_in_background, lead.visitor_id, client_ip(request) or "unknown")
     return LeadAccepted(lead_id=lead.id, otp=await run_in_threadpool(start_otp, lead.id))
 
 

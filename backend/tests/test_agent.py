@@ -421,3 +421,127 @@ def test_the_llm_gets_amounts_it_cannot_misread(client, monkeypatch):
     context = fake.seen[1][1]
     assert '"loan": "₹80 L"' in context and '"monthly_emi": "₹81,141"' in context
     assert "8000000" not in context.split('"emi"')[1] and "No listings match" not in context
+
+
+# ---------------------------------------------------------------- cancelling and moving a visit
+
+
+def next_day(weekday: int) -> date:
+    return today_ist() + timedelta(days=(weekday - today_ist().weekday()) % 7 or 7)
+
+
+def booked(client, *days, listing_id="PUN-002"):
+    """A buyer with a number on file and a visit on each of these days."""
+    visitor_id, session_id = ids()
+    enquire(client, visitor_id, session_id)
+    for day in days:
+        body = {"visitor_id": visitor_id, "listing_id": listing_id, "day": day.isoformat()}
+        assert client.post("/visits", json=body).status_code == 201
+    return visitor_id
+
+
+def visits(client, visitor_id) -> set:
+    return {(visit["day"], visit["status"]) for visit in client.get(f"/visitors/{visitor_id}").json()["site_visits"]}
+
+
+@pytest.mark.parametrize(
+    ("message", "goal"),
+    [
+        ("Please cancel my site visit on Sunday", "cancel_visit"),
+        ("I don't want a site visit tomorrow", "cancel_visit"),
+        ("I can't come for the visit on Saturday", "cancel_visit"),
+        ("Saturday ki visit cancel kar do", "cancel_visit"),
+        ("शनिवार की साइट विज़िट रद्द करो", "cancel_visit"),
+        ("शनिवारची व्हिजिट रद्द करा", "cancel_visit"),
+        ("Change my site visit from Saturday to Monday", "move_visit"),
+        ("Can we reschedule to Monday?", "move_visit"),
+        ("Book a site visit on Saturday", "site_visit"),
+        ("I want to visit this site tomorrow", "site_visit"),
+    ],
+)
+def test_cancelling_and_moving_are_not_bookings(message, goal):
+    assert plan_from_patterns(message, extract_details(message), on_page=True)["goal"] == goal
+
+
+@pytest.mark.parametrize("message", ["Please don't cancel my visit on Saturday", "What if I want to cancel the site visit?"])
+def test_asking_about_cancelling_changes_nothing(client, message):
+    visitor_id = booked(client, next_day(5))
+    say(client, message, visitor_id)
+    assert visits(client, visitor_id) == {(next_day(5).isoformat(), "requested")}
+
+
+@pytest.mark.parametrize(
+    ("message", "old", "new"),
+    [
+        ("from saturday to monday", "saturday", "monday"),
+        ("make it monday instead of saturday", "saturday", "monday"),
+        ("move my saturday visit to day after tomorrow", "saturday", "day_after"),
+        ("move my visit to monday", None, "monday"),
+        ("reschedule my saturday visit", "saturday", None),
+    ],
+)
+def test_which_day_a_visit_leaves_and_which_it_moves_to(message, old, new):
+    assert agent_module.days_to_move(message) == (old, new)
+
+
+def test_a_visit_is_cancelled_and_the_dashboard_hears_it(client, live_feed):
+    visitor_id = booked(client, next_day(5), next_day(6))
+    with live_feed() as feed:
+        assert feed.receive_json()["type"] == "snapshot"
+        answer = say(client, "Please cancel my site visit on Sunday", visitor_id, listing_id="PUN-001")  # on another home's page
+        kinds = []
+        while "visit_updated" not in kinds:
+            kinds.append(feed.receive_json()["type"])
+    assert answer["action"] is None and "cancelled" in answer["reply"] and answer["listings"] == []
+    assert visits(client, visitor_id) == {(next_day(5).isoformat(), "requested"), (next_day(6).isoformat(), "cancelled")}
+
+
+def test_a_visit_moves_instead_of_being_booked_twice(client):
+    visitor_id = booked(client, next_day(5))
+    answer = say(client, "Change my site visit from Saturday to Monday evening", visitor_id)
+    assert "evening" in answer["reply"]
+    assert visits(client, visitor_id) == {(next_day(0).isoformat(), "requested")}
+
+
+def test_an_unclear_cancellation_asks_which_visit(client):
+    visitor_id = booked(client, next_day(5), next_day(6))
+    assert "Which visit" in say(client, "Cancel my visit", visitor_id)["reply"]
+    assert "Which visit" in say(client, "Cancel my visit on Wednesday", visitor_id)["reply"]
+    assert {status for _, status in visits(client, visitor_id)} == {"requested"}
+    say(client, "Cancel all my visits", visitor_id)
+    assert {status for _, status in visits(client, visitor_id)} == {"cancelled"}
+
+
+def test_nothing_is_booked_for_someone_who_says_no(client):
+    visitor_id = booked(client)
+    assert "don't have a site visit" in say(client, "I don't want a site visit tomorrow", visitor_id, listing_id="PUN-002")["reply"]
+    assert visits(client, visitor_id) == set()
+
+
+def test_the_llm_cannot_turn_a_cancellation_into_a_booking():
+    plan = plan_from_patterns("Cancel my site visit on Sunday", {}, on_page=True)
+    assert agent_module.merge_llm_plan(plan, {"goal": "site_visit"})["goal"] == "cancel_visit"
+    assert agent_module.merge_llm_plan(plan, {"goal": "move_visit"})["goal"] == "move_visit"
+
+
+# ---------------------------------------------------------------- one visitor can't use up the LLM
+
+
+def test_one_address_gets_templates_after_its_share_of_llm_calls(client, monkeypatch):
+    from app.ai.llm_client import CALLS_PER_PERSON
+
+    class Fake:
+        calls = 0
+
+        def available(self):
+            return True
+
+        def generate(self, *_args, **_kwargs):
+            self.calls += 1
+            return "From the LLM"
+
+    fake = Fake()
+    monkeypatch.setattr(agent_module, "llm", fake)
+    monkeypatch.setattr(CALLS_PER_PERSON, "limit", 4)
+    modes = [say(client, "3BHK in Pune")["mode"] for _ in range(4)]
+    assert modes == ["llm", "llm", "template", "template"] and fake.calls == 2

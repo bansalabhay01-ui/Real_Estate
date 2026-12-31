@@ -81,6 +81,12 @@ TEXT = {
         "visit_form": "Happy to set up a visit to {project}. Pick a day and share your details below, and the sales team will confirm.",
         "visit_pick": "Which day suits you for a visit to {project}? Pick one below.",
         "visit_booked": "Done: I've asked the sales team for a site visit to {project} on {day}, {slot}. They'll confirm on your number.",
+        "visit_cancelled": "Done: your site visit is cancelled: {visits}. The sales team can see it. Tell me if you'd like another day or another home.",
+        "visit_moved": "Done: your site visit to {project} is now on {day}, {slot}. The sales team will confirm on your number.",
+        "visit_none": "You don't have a site visit booked, so there is nothing to change. If you'd like one, tell me the home and the day.",
+        "visit_which": "Which visit do you mean? You have: {visits}. For example, say \"cancel the Saturday visit\".",
+        "visit_new_day": "Which day suits you instead for {project}?",
+        "visit_full": "You already have many visits booked, so the sales team will call you to plan them.",
         "call_form": "Sure. Share your name and mobile number below and the sales team will call you.",
         "call_known": "Sure. The sales team will call you on the number you shared.",
     },
@@ -103,6 +109,12 @@ TEXT = {
         "visit_form": "{project} ki site visit set kar dete hain. Neeche din chuniye aur apni details dijiye, sales team confirm karegi.",
         "visit_pick": "{project} ke liye kaunsa din theek rahega? Neeche chuniye.",
         "visit_booked": "Ho gaya: {project} ki site visit {day}, {slot} ke liye request kar di hai. Sales team aapke number par confirm karegi.",
+        "visit_cancelled": "Ho gaya: aapki site visit cancel kar di hai: {visits}. Koi aur din ya ghar dekhna ho to bataiye.",
+        "visit_moved": "Ho gaya: {project} ki site visit ab {day}, {slot} ko hai. Sales team aapke number par confirm karegi.",
+        "visit_none": "Aapki koi site visit book nahi hai. Visit chahiye to ghar aur din bataiye.",
+        "visit_which": "Aap kaunsi visit ki baat kar rahe hain? Aapki visits: {visits}. Jaise \"Saturday ki visit cancel kar do\".",
+        "visit_new_day": "{project} ke liye ab kaunsa din theek rahega?",
+        "visit_full": "Aapki kai visits pehle se book hain, sales team aapko call karke plan karegi.",
         "call_form": "Zaroor. Neeche apna naam aur mobile number dijiye, sales team aapko call karegi.",
         "call_known": "Zaroor. Sales team aapke diye hue number par call karegi.",
     },
@@ -125,6 +137,12 @@ TEXT = {
         "visit_form": "{project} की साइट विज़िट तय कर देते हैं। नीचे दिन चुनिए और अपनी जानकारी दीजिए, सेल्स टीम पुष्टि करेगी।",
         "visit_pick": "{project} के लिए कौन सा दिन ठीक रहेगा? नीचे चुनिए।",
         "visit_booked": "हो गया: {project} की साइट विज़िट {day}, {slot} के लिए दर्ज कर दी है। सेल्स टीम आपके नंबर पर पुष्टि करेगी।",
+        "visit_cancelled": "हो गया: आपकी साइट विज़िट रद्द कर दी है: {visits}। कोई और दिन या घर देखना हो तो बताइए।",
+        "visit_moved": "हो गया: {project} की साइट विज़िट अब {day}, {slot} को है। सेल्स टीम आपके नंबर पर पुष्टि करेगी।",
+        "visit_none": "आपकी कोई साइट विज़िट बुक नहीं है। विज़िट चाहिए तो घर और दिन बताइए।",
+        "visit_which": "आप किस विज़िट की बात कर रहे हैं? आपकी विज़िट: {visits}। जैसे \"शनिवार की विज़िट रद्द करो\"।",
+        "visit_new_day": "{project} के लिए अब कौन सा दिन ठीक रहेगा?",
+        "visit_full": "आपकी कई विज़िट पहले से बुक हैं, सेल्स टीम आपको कॉल करके तय करेगी।",
         "call_form": "ज़रूर। नीचे अपना नाम और मोबाइल नंबर दीजिए, सेल्स टीम आपको कॉल करेगी।",
         "call_known": "ज़रूर। सेल्स टीम आपके दिए हुए नंबर पर कॉल करेगी।",
     },
@@ -147,6 +165,12 @@ TEXT = {
         "visit_form": "{project} ची साइट व्हिजिट ठरवूया. खाली दिवस निवडा आणि तुमची माहिती द्या, सेल्स टीम खात्री करेल.",
         "visit_pick": "{project} साठी कोणता दिवस सोयीचा आहे? खाली निवडा.",
         "visit_booked": "झाले: {project} ची साइट व्हिजिट {day}, {slot} साठी नोंदवली आहे. सेल्स टीम तुमच्या नंबरवर खात्री करेल.",
+        "visit_cancelled": "झाले: तुमची साइट व्हिजिट रद्द केली आहे: {visits}. दुसरा दिवस किंवा दुसरे घर पाहायचे असल्यास सांगा.",
+        "visit_moved": "झाले: {project} ची साइट व्हिजिट आता {day}, {slot} आहे. सेल्स टीम तुमच्या नंबरवर खात्री करेल.",
+        "visit_none": "तुमची कोणतीही साइट व्हिजिट ठरलेली नाही. हवी असल्यास घर आणि दिवस सांगा.",
+        "visit_which": "तुम्ही कोणत्या व्हिजिटबद्दल बोलत आहात? तुमच्या व्हिजिट: {visits}. उदा. \"शनिवारची व्हिजिट रद्द करा\".",
+        "visit_new_day": "{project} साठी आता कोणता दिवस सोयीचा आहे?",
+        "visit_full": "तुमच्या बऱ्याच व्हिजिट आधीच ठरल्या आहेत, सेल्स टीम तुम्हाला कॉल करून ठरवेल.",
         "call_form": "नक्की. खाली तुमचे नाव आणि मोबाइल नंबर द्या, सेल्स टीम तुम्हाला कॉल करेल.",
         "call_known": "नक्की. सेल्स टीम तुम्ही दिलेल्या नंबरवर कॉल करेल.",
     },
@@ -340,10 +364,13 @@ def emi_sentence(language: str, emi: EmiOut) -> str:
                rate=f"{emi.rate_pct:g}", years=emi.years, emi=format_rupees(emi.emi_inr))  # fmt: skip
 
 
+def slot_word(language: str, slot: str) -> str:
+    return SLOT_WORDS.get(language, SLOT_WORDS["en"]).get(slot, slot)
+
+
 def visit_confirmation(language: str | None, visit: VisitOut) -> str:
     language = language if language in TEXT else "en"
-    slot = SLOT_WORDS[language].get(visit.slot, visit.slot)
-    return say(language, "visit_booked", project=visit.project, day=visit.day_text, slot=slot)
+    return say(language, "visit_booked", project=visit.project, day=visit.day_text, slot=slot_word(language, visit.slot))
 
 
 def template_turn(goal: str, language: str, *, profile: dict, result: SearchResult, current: Listing | None, home: Listing | None,

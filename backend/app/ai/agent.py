@@ -1,12 +1,13 @@
 """The property assistant as a LangGraph graph, one graph run per chat message:
 
-    understand -> search_properties -> [calc_emi | brochure_search | book_visit | request_call] -> reply -> save_lead_details
+    understand -> search_properties -> [calc_emi | brochure_search | book_visit | change_visit | request_call] -> reply -> save_lead_details
 
   understand         one LLM call (patterns without a key): the buyer details and what the visitor wants
   search_properties  the listings that fit, and which home this turn is about
   calc_emi           the EMI calculator's formula
   brochure_search    passages from the project's brochure
   book_visit         books a site visit, or asks the chat widget for a form with whatever is still missing
+  change_visit       cancels or moves a visit the visitor has booked, or asks which one they mean
   request_call       a call back from the sales team
   reply              the LLM writes from those results only; templates without a key or when a call fails
   save_lead_details  saves the exchange and the buyer details on the visitor
@@ -32,8 +33,17 @@ from sqlalchemy.orm import Session  # noqa: E402
 from ..db import SessionLocal  # noqa: E402
 from ..listings import all_listings, catalogue_version, format_price, format_rupees, get_listing, monthly_emi  # noqa: E402
 from ..models import ChatMessage, Visitor  # noqa: E402
-from ..schemas import ChatAction, ChatIn, ChatOut, EmiOut, Listing, VisitorOut  # noqa: E402
-from ..tracking import contact_lead_id, get_or_create_visitor, run_in_session, save_site_visit, visitor_out  # noqa: E402
+from ..schemas import ChatAction, ChatIn, ChatOut, EmiOut, Listing, VisitOut, VisitorOut  # noqa: E402
+from ..tracking import (  # noqa: E402
+    VisitProblem,
+    change_own_visit,
+    contact_lead_id,
+    get_or_create_visitor,
+    open_visits,
+    run_in_session,
+    save_site_visit,
+    visitor_out,
+)
 from ..utils import today_ist, utcnow  # noqa: E402
 from .assistant import (  # noqa: E402
     SEARCH_KEYS,
@@ -41,19 +51,22 @@ from .assistant import (  # noqa: E402
     around,
     llm_messages,
     recent_history,
+    say,
     search_homes,
+    slot_word,
     template_reply,
     template_turn,
 )
 from .brochures import Passage  # noqa: E402
 from .brochures import search as search_brochures  # noqa: E402
 from .extract import city_without_homes, emi_amount, extract_details, merge_profile, normalise, read_message  # noqa: E402
-from .llm_client import LLMError, llm  # noqa: E402
+from .llm_client import CALLS_PER_PERSON, LLMError, llm  # noqa: E402
 from .rag import SearchResult  # noqa: E402
 
 log = logging.getLogger("leadops.agent")
 
-GOALS = ("homes", "home_question", "emi", "brochure", "site_visit", "call_me", "small_talk")
+GOALS = ("homes", "home_question", "emi", "brochure", "site_visit", "cancel_visit", "move_visit", "call_me", "small_talk")
+CHANGES = ("cancel_visit", "move_visit")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 DAY_WORDS = ("today", "tomorrow", "day_after", "weekend", *WEEKDAYS)
 SLOTS = ("morning", "afternoon", "evening")
@@ -83,6 +96,9 @@ class Turn(TypedDict, total=False):
     emi: EmiOut | None
     passages: list[Passage]
     action: ChatAction | None
+    visit_note: tuple[str, dict] | None  # what happened to a visit: a key of assistant.TEXT and its values
+    changed: list[VisitOut]  # visits cancelled or moved by this message
+    use_llm: bool  # false once this IP address has used its LLM calls for today
     reply: str
     mode: str
     summary: VisitorOut | None
@@ -94,6 +110,20 @@ _VISIT = re.compile(
     r"\bsite[- ]?visit\b|\bvisit (?:the |this |that )?(?:site|home|flat|project|property)\b|\bbook (?:a |the )?(?:site )?visit\b"
     r"|\b(?:want|like|love|need) to (?:visit|see (?:the|this|that) (?:flat|home|site|property))\b|\bvisit (?:on|this|next|tomorrow|today)\b"
     r"|\bdekhne (?:aana|aa|aaunga|aaungi)\b|\bvisit kar(?:na|ni|wa|un)\b|साइट विज़िट|साइट विजिट|साइट व्हिजिट|देखने आना|भेट द्या|भेट द्यायची|पाहायला (?:यायचे|येऊ)"
+)
+_VISIT_WORD = r"(?:visit|appointment|साइट विज़िट|साइट विजिट|विज़िट|विजिट|व्हिजिट|भेट)"
+_NOT_CANCEL = re.compile(r"\b(?:don'?t|do not|not|never|without) (?:want to |need to )?cancel|\b(?:policy|charges?|refund)\b|\bif i\b.*\bcancel")
+_CANCEL = re.compile(
+    rf"\bcancel\w*\b.*{_VISIT_WORD}|{_VISIT_WORD}.*\bcancel|\bcall off\b.*{_VISIT_WORD}|(?:रद्द|कैंसल|कॅन्सल).*{_VISIT_WORD}|{_VISIT_WORD}.*(?:रद्द|कैंसल|कॅन्सल)"
+    # "I don't want a site visit", "I can't come for the visit", "visit nahi karni"
+    rf"|\b(?:don'?t|do not|no longer) (?:want|need|wish|like)(?: to have| to do)?(?: a| an| the| any| my| this| that)?(?: \w+)? {_VISIT_WORD}"
+    r"|\b(?:don'?t|do not|no longer) (?:want|need|wish) to visit\b"
+    r"|\b(?:can'?t|cannot|can not|won'?t|will not|(?:not|un)able to|not be able to) (?:be able to )?(?:visit\b|(?:come|make it|attend)\b.*\bvisit)"
+    rf"|{_VISIT_WORD} (?:\w+ )?(?:nahi[n]?|mat|nako)\b|{_VISIT_WORD}.{{0,12}}(?:नहीं|नको|मत )"
+)
+_MOVE = re.compile(
+    rf"\bre-?schedul\w*|\b(?:change|move|shift|postpone|prepone|badal\w*)\b.*{_VISIT_WORD}|{_VISIT_WORD}.*\b(?:change|move|shift|postpone|prepone|badal\w*)\b"
+    rf"|{_VISIT_WORD}.*(?:बदल|आगे बढ़ा|पुढे ढकल)|(?:बदल|आगे बढ़ा|पुढे ढकल).*{_VISIT_WORD}"
 )
 _EMI = re.compile(r"\bemi\b|\bmonthly (?:payment|instal?lment)\b|\bkist\b|ईएमआई|ई\.एम\.आई|हप्ता|किस्त")
 _CALL = re.compile(
@@ -134,11 +164,13 @@ _SLOT_PATTERNS = (
     ("afternoon", r"\bafternoon\b|\bdopahar\b|दोपहर|दुपार"),
     ("evening", r"\bevening\b|\bsha+m\b|शाम|संध्याकाळ"),
 )
+_ALL = re.compile(r"\b(?:all|both|every|sab|saari|sabhi|sagl\w+)\b|सभी|सारी|सगळ्या|दोनों|दोन्ही")
 _POSITIONS = {
     0: r"\bfirst\b|\b1st\b|\bpehla\b|\bpehle\b|पहला|पहले|पहिला|पहिले",
     1: r"\bsecond\b|\b2nd\b|\bdoosra\b|\bdusra\b|\bdusre\b|दूसरा|दूसरे|दुसरा|दुसरे",
     2: r"\bthird\b|\b3rd\b|\bteesra\b|\btisra\b|तीसरा|तीसरे|तिसरा|तिसरे",
 }
+_LEAVING_DAY = re.compile(r"(?:\bfrom|\binstead of|\bnot(?: on)?|\bcan'?t(?: \w+){0,3}|\bcannot(?: \w+){0,3}) (?:this |next |my |the )*$")
 _COMMON_FIRST_WORDS = {"green", "silver", "coral"}  # too ordinary to stand for a project on their own
 
 
@@ -166,6 +198,24 @@ def _first_match(patterns, text: str) -> str | None:
     return next((name for name, pattern in patterns if re.search(pattern, text)), None)
 
 
+def days_to_move(text: str) -> tuple[str | None, str | None]:
+    """(the day a visit is on now, the new day) in "move it from Saturday to Monday", "Monday instead of Saturday" or "my Saturday
+    visit to Monday". Either can be missing."""
+    found, rest = [], text
+    for name, pattern in _DAY_PATTERNS:
+        for match in re.finditer(pattern, rest):
+            found.append((match.start(), match.end(), name))
+        rest = re.sub(pattern, lambda match: " " * len(match.group(0)), rest)  # "day after tomorrow" isn't also "tomorrow"
+    found.sort()
+    old = next((name for start, _, name in found if _LEAVING_DAY.search(text[:start])), None)
+    if old is None and len({name for *_, name in found}) >= 2:
+        old = found[0][2]
+    if old is None and found and re.match(rf"(?:'?s)? (?:\w+ )?{_VISIT_WORD}", text[found[0][1] :]):
+        old = found[0][2]  # "reschedule my Saturday visit"
+    new = next((name for *_, name in reversed(found) if name != old), None)
+    return old, new
+
+
 def resolve_day(word: str | None, today: date) -> date | None:
     """"saturday" -> the next Saturday. A weekday always means the next one to come, never today."""
     if word == "today":
@@ -185,7 +235,13 @@ def plan_from_patterns(message: str, found: dict, *, on_page: bool) -> dict:
     text = normalise(message)
     named = find_home(text)
     asks_for_homes = any(key in found for key in SEARCH_KEYS)
-    if _VISIT.search(text):
+    moving_from = moving_to = None
+    if _MOVE.search(text):
+        goal = "move_visit"
+        moving_from, moving_to = days_to_move(text)
+    elif _CANCEL.search(text) and not _NOT_CANCEL.search(text):
+        goal = "cancel_visit"
+    elif _VISIT.search(text) and not _NOT_CANCEL.search(text):
         goal = "site_visit"
     elif _EMI.search(text):
         goal = "emi"
@@ -207,7 +263,8 @@ def plan_from_patterns(message: str, found: dict, *, on_page: bool) -> dict:
         "down_payment_pct": float(down.group(1) or down.group(2)) if down else None,
         "rate_pct": float(rate.group(1)) if rate else None,
         "years": int(tenure.group(1)) if tenure else None,
-        "visit_day": _first_match(_DAY_PATTERNS, text),
+        "visit_day": moving_to if goal == "move_visit" else _first_match(_DAY_PATTERNS, text),
+        "old_visit_day": moving_from,
         "visit_slot": _first_match(_SLOT_PATTERNS, text),
         "search_words": None,
     }
@@ -228,16 +285,18 @@ PLAN_PROPERTIES = {
     "rate_pct": _nullable({"type": "number"}),
     "emi_years": _nullable({"type": "integer"}),
     "visit_day": _nullable({"type": "string", "enum": list(DAY_WORDS)}),
+    "old_visit_day": _nullable({"type": "string", "enum": list(DAY_WORDS)}),
     "visit_slot": _nullable({"type": "string", "enum": list(SLOTS)}),
     "search_words": _nullable({"type": "string"}),
 }
 PLAN_HELP = """\
 Also say what the visitor wants from this message:
 - goal: homes (find homes), home_question (about a home's basic facts), emi (a monthly payment), brochure (payment plan, parking, \
-maintenance, approvals, specifications, what is nearby, possession), site_visit, call_me (wants a call from the team), small_talk.
+maintenance, approvals, specifications, what is nearby, possession), site_visit (wants to book a visit), cancel_visit (cancels a visit, or says they don't want one or can't come), move_visit \
+(changes the day or time of a visit), call_me (wants a call from the team), small_talk.
 - home_name: the project they name, as written. home_position: 1, 2 or 3 for "the first one", "the second one", "the third one".
 - down_payment_pct, rate_pct, emi_years: only what they state for an EMI.
-- visit_day: today, tomorrow, day_after, weekend or a weekday. visit_slot: morning, afternoon or evening.
+- visit_day: today, tomorrow, day_after, weekend or a weekday; for move_visit the new day, with the day it is on now in old_visit_day. visit_slot: morning, afternoon or evening.
 - search_words: for a brochure question, a few English words to search the brochure with ("payment plan booking amount")."""
 
 
@@ -246,8 +305,8 @@ def merge_llm_plan(plan: dict, raw: dict) -> dict:
     if not raw:
         return plan
     merged = dict(plan)
-    if raw.get("goal") in GOALS:
-        merged["goal"] = raw["goal"]
+    if raw.get("goal") in GOALS and not (plan["goal"] in CHANGES and raw["goal"] == "site_visit"):
+        merged["goal"] = raw["goal"]  # but never a new booking out of a message that cancels or moves one
     if isinstance(raw.get("home_name"), str) and (home := find_home(normalise(raw["home_name"]))):
         merged["home_id"] = home
     position = raw.get("home_position")
@@ -259,6 +318,8 @@ def merge_llm_plan(plan: dict, raw: dict) -> dict:
             merged[target] = value
     if raw.get("visit_day") in DAY_WORDS:
         merged["visit_day"] = raw["visit_day"]
+    if raw.get("old_visit_day") in DAY_WORDS:
+        merged["old_visit_day"] = raw["old_visit_day"]
     if raw.get("visit_slot") in SLOTS:
         merged["visit_slot"] = raw["visit_slot"]
     if isinstance(raw.get("search_words"), str) and raw["search_words"].strip():
@@ -272,7 +333,8 @@ def merge_llm_plan(plan: dict, raw: dict) -> dict:
 def understand(turn: Turn) -> Turn:
     payload, old_profile = turn["payload"], turn["old_profile"]
     earlier = [row.text for row in turn["history"] if row.role == "user"]
-    found, raw = read_message(payload.message, earlier, extra_properties=PLAN_PROPERTIES, extra_help=PLAN_HELP)
+    found, raw = read_message(payload.message, earlier, extra_properties=PLAN_PROPERTIES, extra_help=PLAN_HELP,
+                              use_llm=turn.get("use_llm", True))
     # A short reply such as "3 BHK" or "20 lakh" keeps the language the visitor has been using.
     if found.get("language") == "en" and len(payload.message.split()) <= 5 and old_profile.get("language") in STICKY_LANGUAGES:
         found["language"] = old_profile["language"]
@@ -289,6 +351,8 @@ def search_properties(turn: Turn) -> Turn:
     position = plan.get("home_position")
     pointed_at = shown[position] if position is not None and position < len(shown) else None
     target = named or pointed_at
+    if plan["goal"] in CHANGES:  # about a visit they have, so only a home they name counts, not the page they are on
+        return {"result": SearchResult([]), "home": target}
     if target is None and plan["goal"] in ("homes", "small_talk") and (place := city_without_homes(turn["payload"].message)):
         return {"result": SearchResult([]), "home": None, "no_homes_in": place}
     amount = None
@@ -307,7 +371,8 @@ def search_properties(turn: Turn) -> Turn:
 
 
 def choose_tool(turn: Turn) -> str:
-    return {"emi": "calc_emi", "brochure": "brochure_search", "site_visit": "book_visit", "call_me": "request_call"}.get(turn["plan"]["goal"], "reply")
+    return {"emi": "calc_emi", "brochure": "brochure_search", "site_visit": "book_visit", "cancel_visit": "change_visit",
+            "move_visit": "change_visit", "call_me": "request_call"}.get(turn["plan"]["goal"], "reply")
 
 
 def calc_emi(turn: Turn) -> Turn:
@@ -341,10 +406,48 @@ def book_visit(turn: Turn) -> Turn:
     day = resolve_day(plan.get("visit_day"), today_ist())
     slot = plan.get("visit_slot") or "morning"
     if lead_id and day:
-        visit = save_site_visit(payload.visitor_id, lead_id, home.id, day, slot, "assistant")
+        try:
+            visit = save_site_visit(payload.visitor_id, lead_id, home.id, day, slot, "assistant")
+        except VisitProblem:  # they have booked as many as one visitor may
+            return {"action": None, "visit_note": ("visit_full", {})}
         return {"action": ChatAction(type="visit_booked", purpose="site_visit", listing_id=home.id, project=home.project, day=day, slot=slot, visit=visit)}
     return {"action": ChatAction(type="contact_form", purpose="site_visit", listing_id=home.id, project=home.project, need_contact=lead_id is None,
                                  day=day, slot=plan.get("visit_slot"))}  # fmt: skip
+
+
+def _on_day(visit: VisitOut, word: str) -> bool:
+    if word == "weekend":
+        return visit.day.weekday() >= 5
+    if word in WEEKDAYS:
+        return visit.day.weekday() == WEEKDAYS.index(word)
+    return visit.day == resolve_day(word, today_ist())
+
+
+def change_visit(turn: Turn) -> Turn:
+    """Cancel or move one of the visitor's own visits. Nothing changes unless it is clear which visit they mean."""
+    plan, home, language = turn["plan"], turn.get("home"), turn["language"]
+    cancelling = plan["goal"] == "cancel_visit"
+    booked = open_visits(turn["payload"].visitor_id)
+    if not booked:
+        return {"visit_note": ("visit_none", {})}
+    day = plan.get("visit_day") if cancelling else plan.get("old_visit_day")
+    meant = [visit for visit in booked if (home is None or visit.listing_id == home.id) and (not day or _on_day(visit, day))]
+    every = cancelling and _ALL.search(normalise(turn["payload"].message))
+    if not meant or (len(meant) > 1 and not every):
+        listed = ", ".join(f"{visit.project} ({visit.day_text})" for visit in booked)
+        return {"visit_note": ("visit_which", {"visits": listed})}
+    if cancelling:
+        changed = [visit for item in meant if (visit := change_own_visit(item.visitor_id, item.id, status="cancelled"))]
+        return {"changed": changed, "visit_note": ("visit_cancelled", {"visits": ", ".join(f"{item.project} ({item.day_text})" for item in meant)})}
+    visit = meant[0]
+    new_day, slot = resolve_day(plan.get("visit_day"), today_ist()) or None, plan.get("visit_slot") or visit.slot
+    if new_day is None and slot == visit.slot:
+        return {"visit_note": ("visit_new_day", {"project": visit.project})}
+    # Asked for again, so the sales team confirms the new time
+    moved = change_own_visit(visit.visitor_id, visit.id, day=new_day or visit.day, slot=slot, status="requested")
+    if moved is None:
+        return {"visit_note": ("visit_none", {})}
+    return {"changed": [moved], "visit_note": ("visit_moved", {"project": moved.project, "day": moved.day_text, "slot": slot_word(language, slot)})}
 
 
 def request_call(turn: Turn) -> Turn:
@@ -372,12 +475,14 @@ def _llm_extras(turn: Turn) -> dict:
                          "monthly_emi": format_rupees(emi.emi_inr), "total_interest": format_price(emi.total_interest_inr)}  # fmt: skip
         if emi.project:
             extras["emi"] |= {"home_price": format_price(emi.price_inr), "down_payment": f"{emi.down_payment_pct:g}%"}
-    if turn.get("thanks") or turn.get("no_homes_in") or turn.get("amount"):
+    if note := turn.get("visit_note"):
+        extras["booking"] = say("en", note[0], **note[1])
+    if turn.get("thanks") or turn.get("no_homes_in") or turn.get("amount") or note:
         extras["search_note"] = "No search was needed for this message, so don't say that nothing matched."
     if passages := turn.get("passages"):
         extras["brochure"] = [{"project": item.project, "section": item.section, "text": item.text} for item in passages]
     action = turn.get("action")
-    if turn["plan"]["goal"] in ("site_visit", "call_me"):
+    if turn["plan"]["goal"] in ("site_visit", "call_me") and not note:
         if action and action.type == "visit_booked" and action.visit:
             extras["booking"] = f"Booked: {action.visit.project} on {action.visit.day_text}, {action.visit.slot}. The sales team will confirm."
         elif action:
@@ -391,12 +496,14 @@ def _llm_extras(turn: Turn) -> dict:
 
 def reply(turn: Turn) -> Turn:
     payload, profile, result, current = turn["payload"], turn["profile"], turn["result"], turn.get("current")
-    if llm.available():
+    if turn.get("use_llm", True) and llm.available():
         try:
             messages = llm_messages(payload.message, turn["history"], profile, result, current, _llm_extras(turn))
             return {"reply": llm.generate(SYSTEM_PROMPT, messages), "mode": "llm"}
         except LLMError as exc:
             log.warning("LLM failed, replying from a template instead: %s", exc)
+    if note := turn.get("visit_note"):
+        return {"reply": say(turn["language"], note[0], **note[1]), "mode": "template"}
     text = template_turn(turn["plan"]["goal"], turn["language"], profile=profile, result=result, current=current, home=turn.get("home"),
                          emi=turn.get("emi"), passages=turn.get("passages") or [], action=turn.get("action"),
                          no_homes_in=turn.get("no_homes_in"), thanks=turn.get("thanks", False))  # fmt: skip
@@ -429,13 +536,13 @@ def save_lead_details(turn: Turn) -> Turn:
 def build_graph():
     graph = StateGraph(Turn)
     for name, step in (("understand", understand), ("search_properties", search_properties), ("calc_emi", calc_emi),
-                       ("brochure_search", brochure_search), ("book_visit", book_visit), ("request_call", request_call),
+                       ("brochure_search", brochure_search), ("book_visit", book_visit), ("change_visit", change_visit), ("request_call", request_call),
                        ("reply", reply), ("save_lead_details", save_lead_details)):  # fmt: skip
         graph.add_node(name, step)
     graph.add_edge(START, "understand")
     graph.add_edge("understand", "search_properties")
-    graph.add_conditional_edges("search_properties", choose_tool, ["calc_emi", "brochure_search", "book_visit", "request_call", "reply"])
-    for tool in ("calc_emi", "brochure_search", "book_visit", "request_call"):
+    graph.add_conditional_edges("search_properties", choose_tool, ["calc_emi", "brochure_search", "book_visit", "change_visit", "request_call", "reply"])
+    for tool in ("calc_emi", "brochure_search", "book_visit", "change_visit", "request_call"):
         graph.add_edge(tool, "reply")
     graph.add_edge("reply", "save_lead_details")
     graph.add_edge("save_lead_details", END)
@@ -456,15 +563,16 @@ def _plain_turn(turn: Turn) -> Turn:
     return {**done, **save_lead_details(done)}
 
 
-def handle_chat(payload: ChatIn, ip: str | None, user_agent: str | None) -> tuple[ChatOut, VisitorOut | None]:
-    """One chat message: run the graph and return the reply, plus the visitor as it is now."""
+def handle_chat(payload: ChatIn, ip: str | None, user_agent: str | None) -> tuple[ChatOut, VisitorOut | None, list[VisitOut]]:
+    """One chat message: run the graph and return the reply, the visitor as it is now, and any visits it cancelled or moved."""
     with SessionLocal() as db:
         visitor = db.get(Visitor, payload.visitor_id) if payload.visitor_id else None
         old_profile = dict(visitor.profile or {}) if visitor else {}
         history = recent_history(db, payload.visitor_id) if visitor else []
     shown_ids = next((list(row.listing_ids or []) for row in reversed(history) if row.role == "assistant" and row.listing_ids), [])
     start: Turn = {"payload": payload, "ip": ip, "user_agent": user_agent, "old_profile": old_profile, "history": history,
-                   "shown_ids": shown_ids, "current": get_listing(payload.listing_id) if payload.listing_id else None}  # fmt: skip
+                   "shown_ids": shown_ids, "current": get_listing(payload.listing_id) if payload.listing_id else None,
+                   "use_llm": CALLS_PER_PERSON.allow(ip or "unknown", 2)}  # fmt: skip
     try:
         turn = AGENT.invoke(start)
     except Exception:
@@ -472,4 +580,4 @@ def handle_chat(payload: ChatIn, ip: str | None, user_agent: str | None) -> tupl
         turn = _plain_turn(start)
     answer = ChatOut(reply=turn["reply"], listings=turn["result"].listings, extracted=turn["found"], profile=turn["profile"],
                      mode=turn["mode"], action=turn.get("action"), emi=turn.get("emi"))  # fmt: skip
-    return answer, turn.get("summary")
+    return answer, turn.get("summary"), turn.get("changed") or []

@@ -300,11 +300,11 @@ def combine_details(found: dict, from_llm: dict, message: str) -> dict:
 
 
 def read_message(message: str, history: list[str] | None = None, *, extra_properties: dict | None = None,
-                 extra_help: str = "") -> tuple[dict, dict]:
+                 extra_help: str = "", use_llm: bool = True) -> tuple[dict, dict]:
     """(the buyer details in this message, the LLM's raw answer). The patterns always run; with a key the LLM reads the
     message too, along with the visitor's earlier messages. extra_properties ask the same LLM call for more fields."""
     found = extract_details(message)
-    if not llm.available():
+    if not use_llm or not llm.available():
         return found, {}
     try:
         raw = _ask_llm(message, history or [], extra_properties, extra_help)

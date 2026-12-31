@@ -68,6 +68,12 @@ const salesRequest = (path, options = {}) => request(path, { ...options, sales: 
 
 // ---------------------------------------------------------------- what visitors use
 
+// Without IDs the visitor declined tracking or blocks the script: saying so means the missing page views don't count against them.
+function visitorFields() {
+  const ids = visitorIds();
+  return { ...ids, untracked: !ids.visitor_id };
+}
+
 let listingsRequest = null;
 export function getListings() {
   listingsRequest ||= request("/listings").catch((error) => {
@@ -79,14 +85,14 @@ export function getListings() {
 
 export const getListing = (id) => request(`/listings/${encodeURIComponent(id)}`);
 
-export const sendLead = (fields) => request("/leads", { method: "POST", body: { ...visitorIds(), ...fields } });
+export const sendLead = (fields) => request("/leads", { method: "POST", body: { ...visitorFields(), ...fields } });
 
 export const sendChat = (message, listingId) =>
   request("/chat", { method: "POST", body: { ...visitorIds(), message, listing_id: listingId ?? null } });
 
 export const getChatHistory = (visitorId) => request(`/chat/${encodeURIComponent(visitorId)}`);
 
-export const bookVisit = (fields) => request("/visits", { method: "POST", body: { ...visitorIds(), ...fields } });
+export const bookVisit = (fields) => request("/visits", { method: "POST", body: { ...visitorFields(), ...fields } });
 
 export const getHealth = () => request("/health");
 export const verifyPhone = (leadId, token, code) => request(`/leads/${leadId}/verify`, { method: "POST", body: { token, code } });

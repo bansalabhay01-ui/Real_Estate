@@ -30,7 +30,7 @@ async def create_visit(payload: VisitIn, request: Request) -> VisitOut:
     if not sales:
         hidden = {"visitor_id": None} if reserved_id(payload.visitor_id) else {}
         payload = payload.model_copy(update={"source": "assistant", **hidden})
-        if payload.phone and not ENQUIRIES_PER_IP.allow(client_ip(request) or "unknown"):  # new contact details become an enquiry
+        if not ENQUIRIES_PER_IP.allow(client_ip(request) or "unknown"):
             raise HTTPException(status_code=429, detail=TOO_MANY_ENQUIRIES)
     try:
         visit, lead = await run_in_threadpool(request_visit, payload, client_ip(request), request.headers.get("user-agent"))

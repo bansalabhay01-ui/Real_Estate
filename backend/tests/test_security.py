@@ -19,7 +19,7 @@ from app.db import SessionLocal
 from app.main import app
 from app.models import Event, Feedback, Lead, Visitor, VisitSession
 from app.security import MAX_BODY_BYTES
-from app.utils import today_ist
+from app.utils import ENQUIRIES_PER_IP, EVENTS_PER_IP, today_ist
 
 PASSCODE = settings.dashboard_passcode
 BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"}
@@ -589,3 +589,40 @@ def test_render_says_why_it_is_locked(no_passcode, monkeypatch, caplog):
     with caplog.at_level("WARNING", logger="uvicorn.error"):
         auth.announce()
     assert "it is missing" in caplog.text and "SOME_PASS_NAME" in caplog.text and "top-secret-value" not in caplog.text
+
+
+# ---------------------------------------------------------------- floods
+
+
+def _batch(size: int = 0) -> str:
+    event = {"type": "page_view", "path": "/", "title": "x" * size}
+    return json.dumps({"visitor_id": str(uuid.uuid4()), "session_id": str(uuid.uuid4()), "context": CONTEXT, "events": [event]})
+
+
+def test_a_flood_of_events_is_stopped_and_big_batches_count_more(visitor, monkeypatch):
+    monkeypatch.setattr(EVENTS_PER_IP, "limit", 5)
+    assert [visitor.post("/events", content=_batch()).status_code for _ in range(6)] == [200] * 5 + [429]
+    EVENTS_PER_IP.clear()
+    assert visitor.post("/events", content=_batch(9000)).status_code == 200  # counts as three
+    assert visitor.post("/events", content=_batch(9000)).status_code == 429
+
+
+def test_visits_are_limited_even_without_new_contact_details(visitor):
+    body = {"visitor_id": str(uuid.uuid4()), "listing_id": "PUN-002", "day": today_ist().isoformat()}
+    assert [visitor.post("/visits", json=body).status_code for _ in range(11)] == [422] * 10 + [429]
+
+
+def test_one_visitor_cannot_fill_the_calendar(visitor):
+    visitor_id, codes = str(uuid.uuid4()), []
+    for ahead in range(1, 12):
+        ENQUIRIES_PER_IP.clear()
+        body = {"visitor_id": visitor_id, "listing_id": "PUN-002", "day": (today_ist() + timedelta(days=ahead)).isoformat(),
+                "name": "Priya Kulkarni", "phone": "9822076123", "consent": True, "form_fill_ms": 20_000}  # fmt: skip
+        codes.append(visitor.post("/visits", json=body).status_code)
+    assert codes == [201] * 10 + [422]
+
+
+@pytest.mark.parametrize("field", ["name", "phone"])
+def test_a_blank_name_or_number_is_refused(visitor, field):
+    body = {"name": "Priya Kulkarni", "phone": "9822076124", "consent": True, field: "   "}
+    assert visitor.post("/leads", json=body).status_code == 422

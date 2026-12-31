@@ -84,7 +84,7 @@ below 0.5 they can go to Review. SHAP values name the features behind each score
 
 **Intent points** (`combine.py`). Points for buying signals, capped at 100: time on property pages (up to 20), repeat visits (up
 to 15), details shared with the assistant (up to 15), a requested site visit (15), the EMI calculator (12), the floor plan (12),
-a valid enquiry (10), a focused search (up to 10), filters (6) and a verified phone (5).
+a valid enquiry (10), a focused search (up to 10) and filters (6). The phone check is a demo, so it earns nothing.
 
 | Label | When | What sales does |
 |---|---|---|

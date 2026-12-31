@@ -42,6 +42,10 @@ _EFFORT_MODEL_PREFIXES = (
 _FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-sonnet-5-5"}
 
 
+# How many calls one IP address may cause in 24 hours. IDs from a browser are free to make up, so the address is what counts.
+CALLS_PER_PERSON = RateLimit(settings.llm_person_daily_limit, 24 * 3600)
+
+
 class LLMError(Exception):
     """Any LLM failure: no provider, network error, timeout, rate limit, refusal or empty answer."""
 

@@ -189,7 +189,8 @@ def test_network_counts_for_a_dataset():
     first, second, third = visitor(leads=[lead()]), visitor(leads=[lead()]), visitor(leads=[lead(phone="9822099999")])
     third["sessions"][0]["ip"] = "198.18.0.99"
     add_network_counts([first, second, third])
-    assert first["network"] == {"ip_visitors": 2.0, "phone_visitors": 2}
+    assert first["network"]["ip_visitors"] == second["network"]["ip_visitors"] == 2.0
+    assert sorted([first["network"]["phone_visitors"], second["network"]["phone_visitors"]]) == [1, 2]  # whoever sent it first counts 1
     assert third["network"] == {"ip_visitors": 1.0, "phone_visitors": 1}
 
 

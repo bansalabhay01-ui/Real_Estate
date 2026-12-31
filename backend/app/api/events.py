@@ -8,7 +8,7 @@ from ..schemas import EventBatchIn, EventsAccepted
 from ..scoring.engine import publish, score_safely
 from ..scoring.nudge import next_offer
 from ..tracking import reserved_id, store_event_batch
-from ..utils import client_ip
+from ..utils import EVENT_UNIT_BYTES, EVENTS_PER_IP, client_ip
 
 router = APIRouter(tags=["events"])
 
@@ -20,8 +20,11 @@ async def ingest_events(request: Request) -> EventsAccepted:
 
     The SDK sends the JSON as text/plain, so browsers skip the CORS preflight and navigator.sendBeacon works
     when the page closes. That's why the body is parsed here rather than by FastAPI. security.Guard limits its size.
+    Too many batches from one IP address in a minute get a 429 (utils.EVENTS_PER_IP).
     """
     body = await request.body()
+    if not EVENTS_PER_IP.allow(client_ip(request) or "unknown", cost=1 + len(body) // EVENT_UNIT_BYTES):
+        raise HTTPException(status_code=429, detail="Too many events at once")
     try:
         batch = EventBatchIn.model_validate_json(body)
     except ValidationError as exc:
