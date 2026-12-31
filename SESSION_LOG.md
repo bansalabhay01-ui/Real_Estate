@@ -8,7 +8,7 @@ _Last updated: 2026-12-31_
 - **Phase:** built, presented at a national-level hackathon on 4 Dec, and owned by Abhay Bansal (all rights reserved, see `LICENSE`). Everything in `LEADOPS_PLAN.md` that can be built is built. The site runs at https://leadops-henna.vercel.app (backend https://leadops-api-pudl.onrender.com, database on Neon).
 - **Done:** Weeks 1 to 4 (demo property site, tracking SDK, FastAPI backend, the assistant in four languages, the scoring engine with LightGBM and SHAP, the live dashboard, Simulate traffic and real bots, the smart engagement trigger, lead brief and follow-ups, verdicts and learning from them, privacy, analytics, deploy files, measured results, pitch deck), the masal.ai-style redesign and the first deploy. On 3 Dec a full check before the presentation: the dashboard is locked unless somebody signs in, 14 problems fixed, and the sales team can add, read, change and delete enquiries, site visits, buyer details, verdicts and homes ("Final check, security and CRUD plan" in `LEADOPS_PLAN.md`). An 86-step browser walk passed on the production build on 3 Dec. On 31 Dec a security and bug check led to 11 fixes (first entry below); 499 backend tests pass.
 - **Next (only you can do these):** sign in on the live site and go once through the signed-in steps of the checklist in `docs/DEPLOY.md`; 30 to 50 real test sessions through tester links, then `ml/evaluate.py`; paid hosting before any paying client (Render's free plan sleeps after 15 idle minutes, and Vercel's free plan is for non-commercial use).
-- **Not live yet:** the 31 Dec security fixes need a deploy on Render (backend) and Vercel (frontend).
+- **Live:** the 31 Dec security fixes, on Render and Vercel since 31 Dec.
 - **Blocked:** nothing in the code. The assistant runs on Groq's free plan (since 28 Dec). A change to `backend/` goes live only after a deploy on Render.
 - **Code:** https://github.com/bansalabhay01-ui/Real_Estate (branch `main`)
 
@@ -24,10 +24,11 @@ _Last updated: 2026-12-31_
 - Checked: 499 backend tests, the frontend build, and a simulated run of 180 visitors (100 of 100 bots, 40 of 40 junk, 40 of 40 genuine sorted right).
 
 **Next**
-- Deploy both parts, then try "cancel my visit" on the live site: the real Groq model hasn't been tested with it.
+- Small things seen live: Groq writes `**bold**`, which the chat widget shows as asterisks, answered one Hinglish message in Devanagari, and said "cancelled" to someone with no visit left.
 - A real SMS provider, a login per salesperson, and a LightGBM update once CVE-2026-92786 has a fix (it needs a tampered model file; we only load our own).
 
 **Notes**
+- Deployed to Render (`dep-dcqvqcegekts738akesg`, live in 2 minutes) and Vercel. Checked live with Groq: booking, moving and cancelling a visit all work; the test buyer was erased.
 - New nullable column `leads.untracked`, added at startup. `LLM_PERSON_DAILY_LIMIT` is optional; raise it when many people test from one network.
 - Old versions of `PROMPTS.md` are still readable in the public git history. No keys, emails or phone numbers were found in them.
 
