@@ -412,3 +412,12 @@ def test_after_thank_you_the_second_one_still_means_the_same_home(client):
     shown = say(client, "3BHK under 90L in Pune", visitor_id, session_id)["listings"]
     say(client, "thanks", visitor_id, session_id)
     assert say(client, "EMI for the second one", visitor_id, session_id)["emi"]["listing_id"] == shown[1]["id"]
+
+
+def test_the_llm_gets_amounts_it_cannot_misread(client, monkeypatch):
+    """Given 8000000, the real model once wrote "8 crore" for 80 lakh."""
+    fake = use_llm(monkeypatch, FakeLLM({"goal": "emi"}))
+    say(client, "EMI for 80 lakh at 9% for 15 years")
+    context = fake.seen[1][1]
+    assert '"loan": "₹80 L"' in context and '"monthly_emi": "₹81,141"' in context
+    assert "8000000" not in context.split('"emi"')[1] and "No listings match" not in context

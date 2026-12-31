@@ -30,7 +30,7 @@ from langgraph.graph import END, START, StateGraph  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from ..db import SessionLocal  # noqa: E402
-from ..listings import all_listings, catalogue_version, get_listing, monthly_emi  # noqa: E402
+from ..listings import all_listings, catalogue_version, format_price, format_rupees, get_listing, monthly_emi  # noqa: E402
 from ..models import ChatMessage, Visitor  # noqa: E402
 from ..schemas import ChatAction, ChatIn, ChatOut, EmiOut, Listing, VisitorOut  # noqa: E402
 from ..tracking import contact_lead_id, get_or_create_visitor, run_in_session, save_site_visit, visitor_out  # noqa: E402
@@ -367,7 +367,13 @@ def _llm_extras(turn: Turn) -> dict:
     if place := turn.get("no_homes_in"):
         extras["no_homes_in"] = f"We have no homes in {place}. Say so plainly, name the cities we do have (Pune, Bengaluru, Hyderabad, Mumbai, Noida) and ask if one of them would suit."
     if emi := turn.get("emi"):
-        extras["emi"] = emi.model_dump()
+        # Amounts as the visitor should read them: given 8000000, a model may write "8 crore" for 80 lakh.
+        extras["emi"] = {"project": emi.project, "loan": format_price(emi.loan_inr), "rate": f"{emi.rate_pct:g}%", "years": emi.years,
+                         "monthly_emi": format_rupees(emi.emi_inr), "total_interest": format_price(emi.total_interest_inr)}  # fmt: skip
+        if emi.project:
+            extras["emi"] |= {"home_price": format_price(emi.price_inr), "down_payment": f"{emi.down_payment_pct:g}%"}
+    if turn.get("thanks") or turn.get("no_homes_in") or turn.get("amount"):
+        extras["search_note"] = "No search was needed for this message, so don't say that nothing matched."
     if passages := turn.get("passages"):
         extras["brochure"] = [{"project": item.project, "section": item.section, "text": item.text} for item in passages]
     action = turn.get("action")

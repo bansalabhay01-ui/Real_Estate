@@ -7,8 +7,8 @@ _Last updated: 2026-12-31_
 
 - **Phase:** built, presented at a national-level hackathon on 4 Dec, and owned by Abhay Bansal (all rights reserved, see `LICENSE`). Everything in `LEADOPS_PLAN.md` that can be built is built. The site runs at https://leadops-henna.vercel.app (backend https://leadops-api-pudl.onrender.com, database on Neon).
 - **Done:** Weeks 1 to 4 (demo property site, tracking SDK, FastAPI backend, the assistant in four languages, the scoring engine with LightGBM and SHAP, the live dashboard, Simulate traffic and real bots, the smart engagement trigger, lead brief and follow-ups, verdicts and learning from them, privacy, analytics, deploy files, measured results, pitch deck), the masal.ai-style redesign and the first deploy. On 3 Dec a full check before the presentation: the dashboard is locked unless somebody signs in, 14 problems fixed, and the sales team can add, read, change and delete enquiries, site visits, buyer details, verdicts and homes ("Final check, security and CRUD plan" in `LEADOPS_PLAN.md`). 440 tests pass, and an 86-step browser walk passed on the production build on 3 Dec.
-- **Next (only you can do these):** deploy the backend on Render if `/health` is still on the old code (31 Dec entry); sign in on the live site and go once through the signed-in steps of the checklist in `docs/DEPLOY.md`; 30 to 50 real test sessions through tester links, then `ml/evaluate.py`; paid hosting before any paying client (Render's free plan sleeps after 15 idle minutes, and Vercel's free plan is for non-commercial use).
-- **Blocked:** nothing in the code. The assistant runs on Groq's free plan (since 28 Dec). A change to `backend/` goes live only after a deploy on Render (see the newest entry).
+- **Next (only you can do these):** sign in on the live site and go once through the signed-in steps of the checklist in `docs/DEPLOY.md`; 30 to 50 real test sessions through tester links, then `ml/evaluate.py`; paid hosting before any paying client (Render's free plan sleeps after 15 idle minutes, and Vercel's free plan is for non-commercial use).
+- **Blocked:** nothing in the code. The assistant runs on Groq's free plan (since 28 Dec). A change to `backend/` goes live only after a deploy on Render.
 - **Code:** https://github.com/bansalabhay01-ui/Real_Estate (branch `main`)
 
 ---
@@ -31,7 +31,8 @@ _Last updated: 2026-12-31_
 - Real test sessions, then `ml/evaluate.py`; a real SMS provider for the phone check; a login per salesperson; paid hosting before any client.
 
 **Notes**
-- The chat fixes were tested in template mode, not with Groq, to leave its free daily limit alone.
+- Checked on the live site with Groq: the real model wrote "8 crore" for a loan of 8000000, so `agent.py` now hands it amounts as text ("₹80 L").
+- The first Render deploy stalled at startup and the API was down for about 15 minutes; the old version was slow to start too. Cancelling brought it back and a retry took 2 minutes.
 - Vercel and Render don't deploy on a push. The Render CLI isn't on this computer's PATH.
 
 ---

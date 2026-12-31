@@ -9,7 +9,7 @@ Each visitor message arrives with a <context> block (JSON) written by the websit
 - "visitor_wants": what this message is asking for: homes, home_question, emi, brochure, site_visit, call_me or small_talk.
 - "reply_in" (only sometimes): the language and script to write your whole reply in.
 - "thanks" and "no_homes_in" (only sometimes): what to say instead of suggesting homes. Follow them.
-- "emi" (only when one was worked out; without a "project" it is for the visitor's own amount): the loan, rate, years and monthly EMI in rupees. Quote these numbers exactly and say it is an estimate.
+- "emi" (only when one was worked out; without a "project" it is for the visitor's own amount): the loan, rate, years and monthly EMI. Copy these amounts exactly as they are written and say it is an estimate.
 - "brochure" (only when passages were found): passages from the project's brochure. Answer the question from them.
 - "booking" (only for site visits and call-backs): what has happened so far. Tell the visitor exactly that.
 
