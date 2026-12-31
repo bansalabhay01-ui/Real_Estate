@@ -34,6 +34,34 @@ _CITY_ALIASES = {
 }
 CITY_LOOKUP = {alias: city for city, aliases in _CITY_ALIASES.items() for alias in aliases}
 
+# Cities buyers ask for where we have no homes, so the assistant can say so instead of showing homes somewhere else.
+_OTHER_CITIES = {
+    "Delhi": ["delhi", "new delhi", "दिल्ली"],
+    "Gurugram": ["gurugram", "gurgaon", "गुरुग्राम", "गुड़गांव", "गुडगाव"],
+    "Ghaziabad": ["ghaziabad", "गाजियाबाद", "गाज़ियाबाद"],
+    "Faridabad": ["faridabad", "फरीदाबाद"],
+    "Goa": ["goa", "गोवा", "गोव्या"],
+    "Chennai": ["chennai", "madras", "चेन्नई"],
+    "Kolkata": ["kolkata", "calcutta", "कोलकाता"],
+    "Ahmedabad": ["ahmedabad", "अहमदाबाद"],
+    "Surat": ["surat", "सूरत"],
+    "Vadodara": ["vadodara", "baroda", "वडोदरा"],
+    "Jaipur": ["jaipur", "जयपुर"],
+    "Lucknow": ["lucknow", "लखनऊ"],
+    "Chandigarh": ["chandigarh", "चंडीगढ़"],
+    "Indore": ["indore", "इंदौर"],
+    "Bhopal": ["bhopal", "भोपाल"],
+    "Nagpur": ["nagpur", "नागपुर", "नागपूर"],
+    "Nashik": ["nashik", "nasik", "नासिक", "नाशिक"],
+    "Kochi": ["kochi", "cochin", "कोच्चि"],
+    "Coimbatore": ["coimbatore", "कोयंबटूर"],
+    "Mysuru": ["mysuru", "mysore", "मैसूर"],
+    "Patna": ["patna", "पटना"],
+    "Dehradun": ["dehradun", "देहरादून"],
+}
+_OTHER_CITY_LOOKUP = {alias: city for city, aliases in _OTHER_CITIES.items() for alias in aliases}
+_MOVING_FROM = re.compile(rf"\b(?:from|leaving) (?:{'|'.join(alias for alias in _OTHER_CITY_LOOKUP if alias.isascii())})\b")
+
 # Other names people use for localities in the listings (the listings' own locality names match too).
 LOCALITY_ALIASES = {
     "thane": "Thane West",
@@ -131,6 +159,31 @@ def extract_details(message: str) -> dict:
         details["purpose"] = "own_use"
     details["language"] = detect_language(message)
     return details
+
+
+def city_without_homes(message: str) -> str | None:
+    """The city a message asks for when we have no homes there. "Moving from Delhi to Pune" asks for Pune."""
+    text = normalise(message)
+    if _find_locality(text) or _find_first(text, CITY_LOOKUP):
+        return None
+    return _find_first(_MOVING_FROM.sub(" ", text), _OTHER_CITY_LOOKUP)
+
+
+_NOT_THE_LOAN_BEFORE = re.compile(r"(?:under|below|up ?to|within|max(?:imum)?|budget|salary|income|above|over)\s*(?:is|of|:)?\s*$")
+_NOT_THE_LOAN_AFTER = re.compile(r"^\s*(?:tak\b|down|dp\b|advance|upfront|salary|income|तक|डाउन|पर्यंत|ांपर्यंत)")
+
+
+def emi_amount(message: str) -> int | None:
+    """The amount in "EMI for 80 lakh". None when there isn't exactly one, or when it is a budget, an income or a down payment."""
+    text = normalise(message)
+    amounts = [(m.span(), _to_inr(m.group(1), m.group(2))) for m in _AMOUNT.finditer(text)]
+    amounts += [(m.span(), int((m.group(1) or m.group(2)).replace(",", ""))) for m in _RUPEES.finditer(text)]
+    if len(amounts) != 1:
+        return None
+    (start, end), value = amounts[0]
+    if _NOT_THE_LOAN_BEFORE.search(text[:start]) or _NOT_THE_LOAN_AFTER.search(text[end:]):
+        return None
+    return value if LAKH <= value <= MAX_BUDGET else None
 
 
 # ---------------------------------------------------------------- LLM extraction

@@ -22,7 +22,7 @@ from ..tracking import (
     start_otp,
     store_lead,
 )
-from ..utils import client_ip
+from ..utils import ENQUIRIES_PER_IP, TOO_MANY_ENQUIRIES, client_ip
 
 router = APIRouter(tags=["leads"])
 LeadId = Annotated[int, Path(ge=1, le=2**31 - 1)]
@@ -31,7 +31,12 @@ LeadId = Annotated[int, Path(ge=1, le=2**31 - 1)]
 @router.post("/leads", response_model=LeadAccepted, status_code=201)
 async def create_lead(payload: LeadIn, request: Request, background: BackgroundTasks) -> LeadAccepted:
     """Save an enquiry. Bot-looking ones are saved too and get the same answer, so scoring can label them
-    and bots get no hint that they were spotted. A message is classified (end buyer, broker, ...) afterwards."""
+    and bots get no hint that they were spotted. A message is classified (end buyer, broker, ...) afterwards.
+    Without consent nothing is saved (`422`, DPDP Act 2023). More than 10 enquiries a minute from one IP address get a `429`."""
+    if not payload.consent:
+        raise HTTPException(status_code=422, detail="Please agree to be contacted about this enquiry")
+    if not ENQUIRIES_PER_IP.allow(client_ip(request) or "unknown"):
+        raise HTTPException(status_code=429, detail=TOO_MANY_ENQUIRIES)
     if reserved_id(payload.visitor_id):  # IDs only the server makes: keep the enquiry, under an ID of its own
         payload = payload.model_copy(update={"visitor_id": None})
     lead, visitor = await run_in_threadpool(store_lead, payload, client_ip(request), request.headers.get("user-agent"))

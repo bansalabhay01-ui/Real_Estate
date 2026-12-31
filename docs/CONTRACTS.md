@@ -115,6 +115,8 @@ The phone check is mocked for the demo: no SMS is sent and the site shows `demo_
 `{"token": "...", "code": "482913"}` and answers `{"verified": true, "tries_left": 0}`. Five wrong codes end the check
 (`429`), and a wrong token gets `403`. A verified phone adds the `otp` check and 5 intent points.
 
+- **consent** must be `true`: without it nothing is saved and the answer is `422` (DPDP Act 2023).
+- More than 10 enquiries a minute from one IP address (site visits with new contact details count too) get a `429`.
 - **honeypot**: the value of a field hidden from people. Real people leave it empty; form bots fill it.
 - **form_fill_ms**: from the first touch of the form to submit. `0` means the form was sent without typing.
 - **Never reject bot-looking enquiries.** Save them and answer as usual, so scoring can label them and bots
@@ -152,6 +154,7 @@ Request: `{"visitor_id": "...", "session_id": "...", "message": "3BHK under 90L 
 - **mode**: `llm` when an LLM wrote the reply, `template` without a key or when the LLM call failed.
 - **emi** (optional): an EMI worked out for this message, with the EMI calculator's formula: `{listing_id, project,
   price_inr, down_payment_pct, loan_inr, rate_pct, years, emi_inr, total_interest_inr}`.
+  `listing_id` and `project` are `null` when the visitor gave an amount of their own ("EMI for 80 lakh"); `price_inr` is then that amount.
 - **action** (optional): what the chat widget shows under the reply. `{"type": "contact_form", "purpose": "site_visit" /
   "callback", "listing_id", "project", "need_contact", "day", "slot"}` asks for what is missing in a form, so phone
   numbers are never typed into the chat; `{"type": "visit_booked", "visit": VisitOut, ...}` confirms a booking.

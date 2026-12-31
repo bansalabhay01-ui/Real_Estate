@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { bookVisit, sendLead } from "../lib/api";
+import { isPossiblePhone } from "../lib/format";
 
 const WORDS = {
   en: {
@@ -12,6 +13,7 @@ const WORDS = {
     send: "Send",
     sending: "Sending...",
     failed: "That didn't go through. Check your details and try again.",
+    badPhone: "Check the mobile number: 10 digits, starting with 6 to 9.",
     thanks: "Thanks! The sales team will contact you soon.",
     slots: { morning: "Morning", afternoon: "Afternoon", evening: "Evening" },
   },
@@ -25,6 +27,7 @@ const WORDS = {
     send: "Bhejein",
     sending: "Bhej rahe hain...",
     failed: "Ye nahi ho paya. Apni details dekh kar dobara koshish kijiye.",
+    badPhone: "Mobile number check kijiye: 10 digit, 6 se 9 se shuru.",
     thanks: "Dhanyavaad! Sales team jaldi aapse sampark karegi.",
     slots: { morning: "Subah", afternoon: "Dopahar", evening: "Shaam" },
   },
@@ -38,6 +41,7 @@ const WORDS = {
     send: "भेजें",
     sending: "भेज रहे हैं...",
     failed: "यह नहीं हो पाया। अपनी जानकारी देखकर फिर कोशिश कीजिए।",
+    badPhone: "मोबाइल नंबर जांचिए: 10 अंक, 6 से 9 से शुरू।",
     thanks: "धन्यवाद! सेल्स टीम जल्द ही आपसे संपर्क करेगी।",
     slots: { morning: "सुबह", afternoon: "दोपहर", evening: "शाम" },
   },
@@ -51,6 +55,7 @@ const WORDS = {
     send: "पाठवा",
     sending: "पाठवत आहे...",
     failed: "हे झाले नाही. तुमची माहिती तपासून पुन्हा प्रयत्न करा.",
+    badPhone: "मोबाइल नंबर तपासा: 10 अंक, 6 ते 9 ने सुरू.",
     thanks: "धन्यवाद! सेल्स टीम लवकरच तुमच्याशी संपर्क करेल.",
     slots: { morning: "सकाळी", afternoon: "दुपारी", evening: "संध्याकाळी" },
   },
@@ -109,6 +114,11 @@ export default function ContactCapture({ action, language = "en", onDone }) {
 
   async function submit(event) {
     event.preventDefault();
+    if ((action.need_contact || !forVisit) && !isPossiblePhone(fields.phone)) {
+      setStatus("error");
+      setProblem(words.badPhone);
+      return;
+    }
     setStatus("sending");
     setProblem(null);
     const contact = {
@@ -142,7 +152,7 @@ export default function ContactCapture({ action, language = "en", onDone }) {
       }
     } catch (error) {
       setStatus("error");
-      setProblem(error.status === 422 && error.message.length < 90 ? error.message : words.failed);
+      setProblem([422, 429].includes(error.status) && error.message.length < 90 ? error.message : words.failed);
     }
   }
 

@@ -6,7 +6,7 @@ import { PlanMark } from "./icons";
 import { Container } from "./ui";
 
 const navClass = ({ isActive }) =>
-  `rounded-full px-3.5 py-1.5 transition-colors ${isActive ? "bg-night text-white" : "text-ink-soft hover:bg-concrete hover:text-ink"}`;
+  `rounded-full px-2.5 py-1.5 sm:px-3.5 transition-colors ${isActive ? "bg-night text-white" : "text-ink-soft hover:bg-concrete hover:text-ink"}`;
 
 // The demo property site: a builder's website with the LeadOps script on it.
 export default function SiteLayout() {
@@ -18,10 +18,12 @@ export default function SiteLayout() {
   return (
     <div className="flex min-h-dvh flex-col bg-concrete">
       <header className="sticky top-0 z-30 border-b border-line/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1224px] items-center justify-between gap-3 px-5 sm:px-8">
+        <div className="mx-auto flex h-16 max-w-[1224px] items-center justify-between gap-2 px-4 sm:gap-3 sm:px-8">
           <Link to="/demo" className="flex items-center gap-2.5">
             <PlanMark />
-            <span className="whitespace-nowrap text-[17px] font-semibold tracking-[-0.02em]">LeadOps Realty</span>
+            <span className="whitespace-nowrap text-[17px] font-semibold tracking-[-0.02em]">
+              LeadOps<span className="max-[399px]:sr-only"> Realty</span>
+            </span>
             <span className="hidden rounded-full border border-line px-2 text-xs text-muted sm:inline">Demo</span>
           </Link>
           <nav aria-label="Main" className="flex items-center gap-1 whitespace-nowrap rounded-full border border-line bg-white p-1 text-sm font-medium">

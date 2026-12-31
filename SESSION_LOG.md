@@ -3,13 +3,36 @@
 A short diary of LeadOps work sessions, newest first. Claude saves each session by itself: whenever a piece of work is finished, and at the start of the next session if the last one wasn't saved. Each save updates this file, commits, and pushes to GitHub.
 
 ## Current status
-_Last updated: 2026-12-18_
+_Last updated: 2026-12-31_
 
 - **Phase:** built, presented at a national-level hackathon on 4 Dec, and owned by Abhay Bansal (all rights reserved, see `LICENSE`). Everything in `LEADOPS_PLAN.md` that can be built is built. The site runs at https://leadops-henna.vercel.app (backend https://leadops-api-pudl.onrender.com, database on Neon).
 - **Done:** Weeks 1 to 4 (demo property site, tracking SDK, FastAPI backend, the assistant in four languages, the scoring engine with LightGBM and SHAP, the live dashboard, Simulate traffic and real bots, the smart engagement trigger, lead brief and follow-ups, verdicts and learning from them, privacy, analytics, deploy files, measured results, pitch deck), the masal.ai-style redesign and the first deploy. On 3 Dec a full check before the presentation: the dashboard is locked unless somebody signs in, 14 problems fixed, and the sales team can add, read, change and delete enquiries, site visits, buyer details, verdicts and homes ("Final check, security and CRUD plan" in `LEADOPS_PLAN.md`). 440 tests pass, and an 86-step browser walk passed on the production build on 3 Dec.
-- **Next (only you can do these):** sign in on the live site and go once through the signed-in steps of the checklist in `docs/DEPLOY.md`; 30 to 50 real test sessions through tester links, then `ml/evaluate.py`; one check with a real LLM key; paid hosting before any paying client (Render's free plan sleeps after 15 idle minutes, and Vercel's free plan is for non-commercial use).
-- **Blocked:** the LLM features haven't been tried with a real API key (the user hasn't approved spending it); template mode and the keyword rules work, and Claude's request shape matches the API reference.
+- **Next (only you can do these):** deploy the backend on Render if `/health` is still on the old code (31 Dec entry); sign in on the live site and go once through the signed-in steps of the checklist in `docs/DEPLOY.md`; 30 to 50 real test sessions through tester links, then `ml/evaluate.py`; paid hosting before any paying client (Render's free plan sleeps after 15 idle minutes, and Vercel's free plan is for non-commercial use).
+- **Blocked:** nothing in the code. The assistant runs on Groq's free plan (since 28 Dec). A change to `backend/` goes live only after a deploy on Render (see the newest entry).
 - **Code:** https://github.com/bansalabhay01-ui/Real_Estate (branch `main`)
+
+---
+
+## 2026-12-31 · bansalabhay01-ui · Nine bugs from a check of the live site
+
+**Done**
+- Checked the live site read-only and a local copy in full, then fixed what turned up:
+  - `Property.jsx`: an outage no longer says the home "may have been sold"; it offers Try again. Only a real 404 says so.
+  - `EnquiryForm.jsx`, `ContactCapture.jsx`, `lib/format.js`: a phone number that can't exist is refused before sending. Numbers that only look fake still go through and are labelled, so bots get no hint. Errors say what went wrong.
+  - `api/leads.py`, `api/visits.py`: at most 10 enquiries a minute from one IP address (`429`), and none is saved without consent (`422`).
+  - `SiteLayout.jsx`: the header fits phones down to 320 px. `Home.jsx`: filters live in the address, so Back, reload and "All homes" keep them.
+  - `ChatWidget.jsx`: the floating button shrinks, or hides on phones, where the enquiry form is.
+  - `ai/`: cities without homes are named plainly (Delhi, Goa, ...), "EMI for 80 lakh" uses that amount, "thank you" gets a short answer, and once the budget is dropped the closest prices come first.
+- Vite 8.3.5 to 8.4.6 (critical advisory GHSA-p4f5-76q4-ffq7, development server only).
+- `docs/CONTRACTS.md`: the consent rule, the limit, and `emi.listing_id` / `emi.project` may be `null`.
+- Checked: all backend tests pass (new ones in `test_agent.py` and `test_api.py`), the build, a browser walk at nine widths from 320 to 1920 px, the naive bot and a 150-visitor simulator run.
+
+**Next**
+- Real test sessions, then `ml/evaluate.py`; a real SMS provider for the phone check; a login per salesperson; paid hosting before any client.
+
+**Notes**
+- The chat fixes were tested in template mode, not with Groq, to leave its free daily limit alone.
+- Vercel and Render don't deploy on a push. The Render CLI isn't on this computer's PATH.
 
 ---
 

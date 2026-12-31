@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import EmiCalculator from "../components/EmiCalculator";
 import EnquiryForm from "../components/EnquiryForm";
 import FloorPlan from "../components/FloorPlan";
@@ -41,15 +41,19 @@ function Part({ id, title, children }) {
 
 export default function Property() {
   const { id } = useParams();
+  const homesLink = `/demo${useLocation().state?.filters ?? ""}`; // back to the list as they left it
   const [listing, setListing] = useState(null);
-  const [state, setState] = useState("loading"); // loading | ready | missing
+  const [state, setState] = useState("loading"); // loading | ready | missing | failed
+  const [attempt, setAttempt] = useState(0);
   const planRef = useRef(null);
   const trackedId = useRef(null);
 
   useEffect(() => {
+    let stale = false; // they have moved on to another home since
     setState("loading");
     getListing(id)
       .then((home) => {
+        if (stale) return;
         setListing(home);
         setState("ready");
         document.title = `${home.project}, ${home.locality} | LeadOps Realty`;
@@ -58,20 +62,40 @@ export default function Property() {
           track("property_view", { listing_id: home.id, city: home.city, bhk: home.bhk, price_inr: home.price_inr });
         }
       })
-      .catch(() => setState("missing"));
+      .catch((error) => {
+        if (stale) return;
+        const missing = error.status === 404; // anything else is our problem: never tell a buyer the home may be sold
+        setState(missing ? "missing" : "failed");
+        document.title = missing ? "Home not found | LeadOps Realty" : "LeadOps Realty (demo)";
+      });
     return () => {
+      stale = true;
       document.title = "LeadOps Realty (demo)";
     };
-  }, [id]);
+  }, [id, attempt]);
 
   if (state === "missing") {
     return (
       <div className="mx-auto max-w-[1224px] px-5 pb-32 pt-16 sm:px-8">
         <h1 className="text-title">We couldn&apos;t find home {id}.</h1>
         <p className="mt-2 text-muted">It may have been sold or taken off the site.</p>
-        <Link to="/demo" className="mt-6 inline-block font-semibold text-blueprint underline underline-offset-2">
+        <Link to={homesLink} className="mt-6 inline-block font-semibold text-blueprint underline underline-offset-2">
           See all homes
         </Link>
+      </div>
+    );
+  }
+  if (state === "failed") {
+    return (
+      <div role="alert" className="mx-auto max-w-[1224px] px-5 pb-32 pt-16 sm:px-8">
+        <h1 className="text-title">This home couldn&apos;t load.</h1>
+        <p className="mt-2 text-muted">We couldn&apos;t reach our server. Check your connection, or try again in a minute.</p>
+        <div className="mt-6 flex flex-wrap items-center gap-5">
+          <Button onClick={() => setAttempt((count) => count + 1)}>Try again</Button>
+          <Link to={homesLink} className="font-semibold text-blueprint underline underline-offset-2">
+            See all homes
+          </Link>
+        </div>
       </div>
     );
   }
@@ -84,7 +108,7 @@ export default function Property() {
   return (
     <article className="mx-auto max-w-[1224px] px-5 pb-36 pt-8 sm:px-8">
       <Link
-        to="/demo"
+        to={homesLink}
         className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-1.5 text-sm font-medium text-ink-soft hover:text-ink"
       >
         <IconBack />

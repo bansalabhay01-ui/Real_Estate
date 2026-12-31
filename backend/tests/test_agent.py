@@ -350,3 +350,65 @@ def test_a_broken_graph_still_answers(client, monkeypatch):
     data = say(client, "3BHK under 90L in Pune", visitor_id, session_id)
     assert data["mode"] == "template" and data["listings"]
     assert client.get(f"/visitors/{visitor_id}").json()["visitor"]["profile"]["bhk"] == 3
+
+
+# ---------------------------------------------------------------- questions that used to get the wrong homes
+
+
+@pytest.mark.parametrize(("message", "city"), [("2 bhk in Delhi", "Delhi"), ("villa in Goa under 50 lakh", "Goa"), ("Gurgaon mein 3BHK chahiye", "Gurugram"),
+                                               ("मुझे दिल्ली में 2BHK चाहिए", "Delhi"), ("Chennai?", "Chennai")])  # fmt: skip
+def test_a_city_without_homes_is_said_plainly(client, message, city):
+    data = say(client, message)
+    assert data["listings"] == [] and city in data["reply"]
+
+
+def test_a_city_without_homes_does_not_bring_back_the_last_city(client):
+    visitor_id, session_id = ids()
+    say(client, "3BHK in Pune", visitor_id, session_id)
+    data = say(client, "what about 3BHK in Delhi", visitor_id, session_id)
+    assert data["listings"] == [] and "Delhi" in data["reply"]
+
+
+@pytest.mark.parametrize("message", ["Moving from Delhi to Pune, need a 3BHK", "I'm from Delhi, show me 3BHK homes", "2BHK in Noida, close to Delhi"])
+def test_naming_another_city_in_passing_still_finds_homes(client, message):
+    assert say(client, message)["listings"]
+
+
+def test_the_closest_homes_are_the_closest_in_price(client):
+    data = say(client, "villa under 50 lakh")
+    prices = [home["price_inr"] for home in data["listings"]]
+    assert "couldn't find an exact match" in data["reply"] and prices == sorted(prices) and prices[0] < 60 * LAKH
+
+
+def test_an_emi_on_an_amount_of_their_own(client):
+    for listing_id in (None, "PUN-001"):  # also while they look at a home
+        data = say(client, "EMI for 80 lakh at 9% for 15 years", listing_id=listing_id)
+        emi = data["emi"]
+        assert (emi["loan_inr"], emi["rate_pct"], emi["years"], emi["listing_id"], emi["project"]) == (80 * LAKH, 9, 15, None, None)
+        assert emi["emi_inr"] == round(monthly_emi(80 * LAKH, 9, 15)) and format_rupees(emi["emi_inr"]) in data["reply"]
+        assert data["listings"] == []
+    with_down = say(client, "EMI on 1 crore with 20% down")["emi"]
+    assert (with_down["price_inr"], with_down["loan_inr"]) == (100 * LAKH, 80 * LAKH)
+
+
+def test_an_emi_on_a_home_is_still_about_that_home(client):
+    assert say(client, "EMI with 20 lakh down", listing_id="PUN-002")["emi"]["listing_id"] == "PUN-002"
+    assert say(client, "EMI for Aranya Courtyard with a loan of 60 lakh")["emi"]["listing_id"] == "PUN-002"
+    visitor_id, session_id = ids()
+    shown = say(client, "3BHK under 90L in Pune", visitor_id, session_id)["listings"]
+    price = shown[1]["price_inr"] // LAKH
+    assert say(client, f"EMI for the {price} lakh one", visitor_id, session_id)["emi"]["listing_id"] == shown[1]["id"]
+
+
+@pytest.mark.parametrize(("message", "words"), [("thank you", "welcome"), ("Ok thanks!", "welcome"), ("shukriya", "welcome"), ("धन्यवाद", "स्वागत")])
+def test_thank_you_gets_a_short_answer(client, message, words):
+    for listing_id in (None, "PUN-001"):
+        data = say(client, message, listing_id=listing_id)
+        assert words in data["reply"] and data["listings"] == []
+
+
+def test_after_thank_you_the_second_one_still_means_the_same_home(client):
+    visitor_id, session_id = ids()
+    shown = say(client, "3BHK under 90L in Pune", visitor_id, session_id)["listings"]
+    say(client, "thanks", visitor_id, session_id)
+    assert say(client, "EMI for the second one", visitor_id, session_id)["emi"]["listing_id"] == shown[1]["id"]

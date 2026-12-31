@@ -87,6 +87,7 @@ export default function ChatWidget() {
   const [error, setError] = useState(null);
   const [language, setLanguage] = useState("en");
   const [offer, setOffer] = useState(null); // an offer from the assistant, waiting for an answer
+  const [formInView, setFormInView] = useState(false); // the enquiry form is where the button floats
   const openRef = useRef(false);
   openRef.current = open;
   const historyLoaded = useRef(false);
@@ -96,7 +97,12 @@ export default function ChatWidget() {
   useEffect(() => {
     const show = () => setOpen(true);
     window.addEventListener("leadops:open-chat", show);
-    return () => window.removeEventListener("leadops:open-chat", show);
+    const makeRoom = (event) => setFormInView(event.detail);
+    window.addEventListener("leadops:form-in-view", makeRoom);
+    return () => {
+      window.removeEventListener("leadops:open-chat", show);
+      window.removeEventListener("leadops:form-in-view", makeRoom);
+    };
   }, []);
 
   // The offer goes into the conversation, with the form that collects the visitor's number.
@@ -214,10 +220,12 @@ export default function ChatWidget() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-marigold px-5 py-3 font-medium text-night shadow-lg shadow-ink/15 hover:bg-marigold-deep"
+          className={`fixed bottom-4 z-40 items-center gap-2 rounded-full bg-marigold font-medium text-night shadow-lg shadow-ink/15 hover:bg-marigold-deep ${
+            formInView ? "right-2 hidden p-3 sm:flex" : "right-4 flex px-5 py-3"
+          }`}
         >
           <IconChat className="size-5" />
-          Ask about homes
+          <span className={formInView ? "sr-only" : ""}>Ask about homes</span>
         </button>
       </>
     );

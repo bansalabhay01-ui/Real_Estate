@@ -47,7 +47,7 @@ from .assistant import (  # noqa: E402
 )
 from .brochures import Passage  # noqa: E402
 from .brochures import search as search_brochures  # noqa: E402
-from .extract import extract_details, merge_profile, normalise, read_message  # noqa: E402
+from .extract import city_without_homes, emi_amount, extract_details, merge_profile, normalise, read_message  # noqa: E402
 from .llm_client import LLMError, llm  # noqa: E402
 from .rag import SearchResult  # noqa: E402
 
@@ -77,6 +77,9 @@ class Turn(TypedDict, total=False):
     language: str
     result: SearchResult
     home: Listing | None  # the home this turn is about
+    no_homes_in: str | None  # a city they asked for where we have none
+    thanks: bool  # they only said thank you
+    amount: int | None  # "EMI for 80 lakh": work it out on this instead of on a home
     emi: EmiOut | None
     passages: list[Passage]
     action: ChatAction | None
@@ -104,6 +107,11 @@ _BROCHURE = re.compile(
     r"|पेमेंट|भुगतान|पजेशन|ताबा|सुविधा"
 )
 _WANTS_HOMES = re.compile(r"\b(?:show|find|looking|search|need|want|homes?|flats?|apartments?|villas?|dikhao|chahiye|pahije|ghar)\b|घर|चाहिए|हवा|हवे|हवी|दाखवा|दिखाओ")
+_THANKS = re.compile(
+    r"(?:(?:ok(?:ay)?|great|perfect|cool|nice|no|got it|alright)[ ,.!]*)*(?:thank you|thanks|thankyou|thx|ty|shukriya|dhanyavaa?d)"
+    r"(?: (?:so much|very much|a lot|again|bye|ji|for (?:the|your|all the) (?:help|info|information)))*[ .!]*"
+    r"|(?:बहुत |खूप )?(?:धन्यवाद|शुक्रिया|आभारी आहे)(?: जी)?[ .!।]*"
+)
 _PCT = r"(?:%|percent|per cent|प्रतिशत|टक्के)"
 _DOWN = re.compile(rf"(\d{{1,2}}(?:\.\d+)?)\s*{_PCT}\s*(?:down|dp|advance|upfront|डाउन)|(?:down ?payment|\bdp\b|डाउन पेमेंट)\D{{0,15}}(\d{{1,2}}(?:\.\d+)?)\s*{_PCT}")
 _RATE = re.compile(rf"(?:\bat\b|@|\brate\b|\binterest\b|ब्याज|व्याज)\D{{0,12}}(\d{{1,2}}(?:\.\d+)?)\s*{_PCT}")
@@ -274,11 +282,22 @@ def understand(turn: Turn) -> Turn:
 
 def search_properties(turn: Turn) -> Turn:
     plan, current = turn["plan"], turn.get("current")
+    if _THANKS.fullmatch(normalise(turn["payload"].message)):
+        return {"plan": {**plan, "goal": "small_talk"}, "result": SearchResult([]), "home": None, "thanks": True}
     shown = [home for home in (get_listing(item) for item in turn["shown_ids"]) if home]
     named = get_listing(plan["home_id"]) if plan.get("home_id") else None
     position = plan.get("home_position")
     pointed_at = shown[position] if position is not None and position < len(shown) else None
     target = named or pointed_at
+    if target is None and plan["goal"] in ("homes", "small_talk") and (place := city_without_homes(turn["payload"].message)):
+        return {"result": SearchResult([]), "home": None, "no_homes_in": place}
+    amount = None
+    if target is None and plan["goal"] == "emi" and not any(key in turn["found"] for key in ("city", "locality", "bhk")):
+        amount = emi_amount(turn["payload"].message)
+        # "EMI for the 86 lakh one" is about the home at that price
+        target = next((home for home in [*shown, *([current] if current else [])] if amount and abs(home.price_inr - amount) <= amount * 0.01), None)
+        if amount and target is None:
+            return {"result": SearchResult([]), "home": None, "amount": amount}
     result = around(target) if target else search_homes(turn["profile"], turn["found"], turn["payload"].message, current)
     best_match = result.listings[0] if result.listings and any(key in turn["profile"] for key in SEARCH_KEYS) else None
     home = target or current or (shown[0] if shown else None) or best_match
@@ -292,15 +311,18 @@ def choose_tool(turn: Turn) -> str:
 
 
 def calc_emi(turn: Turn) -> Turn:
-    home, plan = turn.get("home"), turn["plan"]
-    if home is None:
+    home, plan, amount = turn.get("home"), turn["plan"], turn.get("amount")
+    if home is None and not amount:
         return {"emi": None}
     down = plan["down_payment_pct"] if plan.get("down_payment_pct") is not None else DEFAULT_DOWN_PCT
     rate = plan["rate_pct"] if plan.get("rate_pct") is not None else DEFAULT_RATE_PCT
     years = int(plan["years"]) if plan.get("years") else DEFAULT_YEARS
-    loan = round(home.price_inr * (1 - down / 100))
+    if home is None and plan.get("down_payment_pct") is None:
+        down = 0.0  # "EMI for 80 lakh": the amount is the loan itself
+    price = home.price_inr if home else amount
+    loan = round(price * (1 - down / 100))
     monthly = monthly_emi(loan, rate, years)
-    return {"emi": EmiOut(listing_id=home.id, project=home.project, price_inr=home.price_inr, down_payment_pct=down, loan_inr=loan,
+    return {"emi": EmiOut(listing_id=home.id if home else None, project=home.project if home else None, price_inr=price, down_payment_pct=down, loan_inr=loan,
                           rate_pct=rate, years=years, emi_inr=round(monthly), total_interest_inr=round(monthly * years * 12 - loan))}  # fmt: skip
 
 
@@ -340,6 +362,10 @@ def _llm_extras(turn: Turn) -> dict:
     extras: dict = {"visitor_wants": turn["plan"]["goal"]}
     if turn["language"] == "hinglish":  # left to itself, the model may answer Roman-script Hindi in Devanagari
         extras["reply_in"] = "Hinglish: Hindi in Roman letters, no Devanagari"
+    if turn.get("thanks"):
+        extras["thanks"] = "The visitor only said thank you. Answer in one short sentence and offer a site visit."
+    if place := turn.get("no_homes_in"):
+        extras["no_homes_in"] = f"We have no homes in {place}. Say so plainly, name the cities we do have (Pune, Bengaluru, Hyderabad, Mumbai, Noida) and ask if one of them would suit."
     if emi := turn.get("emi"):
         extras["emi"] = emi.model_dump()
     if passages := turn.get("passages"):
@@ -366,7 +392,8 @@ def reply(turn: Turn) -> Turn:
         except LLMError as exc:
             log.warning("LLM failed, replying from a template instead: %s", exc)
     text = template_turn(turn["plan"]["goal"], turn["language"], profile=profile, result=result, current=current, home=turn.get("home"),
-                         emi=turn.get("emi"), passages=turn.get("passages") or [], action=turn.get("action"))  # fmt: skip
+                         emi=turn.get("emi"), passages=turn.get("passages") or [], action=turn.get("action"),
+                         no_homes_in=turn.get("no_homes_in"), thanks=turn.get("thanks", False))  # fmt: skip
     return {"reply": text, "mode": "template"}
 
 
@@ -429,7 +456,7 @@ def handle_chat(payload: ChatIn, ip: str | None, user_agent: str | None) -> tupl
         visitor = db.get(Visitor, payload.visitor_id) if payload.visitor_id else None
         old_profile = dict(visitor.profile or {}) if visitor else {}
         history = recent_history(db, payload.visitor_id) if visitor else []
-    shown_ids = next((list(row.listing_ids or []) for row in reversed(history) if row.role == "assistant"), [])
+    shown_ids = next((list(row.listing_ids or []) for row in reversed(history) if row.role == "assistant" and row.listing_ids), [])
     start: Turn = {"payload": payload, "ip": ip, "user_agent": user_agent, "old_profile": old_profile, "history": history,
                    "shown_ids": shown_ids, "current": get_listing(payload.listing_id) if payload.listing_id else None}  # fmt: skip
     try:

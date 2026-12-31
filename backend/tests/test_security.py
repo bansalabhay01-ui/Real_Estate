@@ -399,7 +399,7 @@ def test_broken_text_never_breaks_the_server(client, visitor):
                  b'{"name":"a","phone":"1","form_fill_ms":Infinity}', b'{"name":"a","phone":"1","client_ts":1e999}'):  # fmt: skip
         assert visitor.post("/leads", content=body, headers=as_json).status_code in (400, 422)
     assert visitor.post("/chat", content=b'{"message":"\\ud800"}', headers=as_json).status_code == 422
-    kept = visitor.post("/leads", content=b'{"name":"Asha","phone":"9822012345","email":"\\ud800","message":"Call me \\udfff today"}', headers=as_json)
+    kept = visitor.post("/leads", content=b'{"name":"Asha","phone":"9822012345","consent":true,"email":"\\ud800","message":"Call me \\udfff today"}', headers=as_json)
     assert kept.status_code == 201
     assert client.get(f"/leads/{kept.json()['lead_id']}").json()["message"] == "Call me  today"
 

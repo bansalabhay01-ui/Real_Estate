@@ -214,7 +214,7 @@ def test_features_from_the_database_match_the_record(client):
             body = {"visitor_id": record["visitor_id"], "session_id": first["session_id"], "message": record["chat"][0]["text"]}
             assert client.post("/chat", json=body, headers=headers).status_code == 200
             enquiry = {key: value for key, value in record["leads"][0].items() if key != "ip"}
-            body = {**enquiry, "visitor_id": record["visitor_id"], "session_id": first["session_id"]}
+            body = {**enquiry, "consent": True, "visitor_id": record["visitor_id"], "session_id": first["session_id"]}
             assert client.post("/leads", json=body, headers=headers).status_code == 201
 
     record["profile"] = profile_from_messages([message["text"] for message in record["chat"]])
@@ -348,7 +348,7 @@ def test_enquiries_carry_their_label_and_checks(client, live_feed):
     with live_feed() as ws:
         assert ws.receive_json()["type"] == "snapshot"
         body = {"visitor_id": visitor_id, "session_id": session_id, "name": "test", "phone": "9999999999",
-                "email": "test@test.com", "form_fill_ms": 9000}
+                "email": "test@test.com", "consent": True, "form_fill_ms": 9000}
         assert client.post("/leads", json=body).status_code == 201
         created = ws.receive_json()
         assert created["type"] == "lead_created" and created["lead"]["label"] == "Junk"
@@ -446,7 +446,7 @@ def test_enquiries_are_classified_after_the_response(client):
         visitor_id, session_id = str(uuid.uuid4()), str(uuid.uuid4())
         post_batch(client, visitor_id, session_id, browsing(pages_open=2), {"webdriver": False, "languages": 2})
         body = {"visitor_id": visitor_id, "session_id": session_id, "name": "Ravi Kumar",
-                "phone": "9" + str(random.randint(100_000_000, 999_999_999)), "message": message, "form_fill_ms": 40_000}
+                "phone": "9" + str(random.randint(100_000_000, 999_999_999)), "message": message, "consent": True, "form_fill_ms": 40_000}
         assert client.post("/leads", json=body).status_code == 201
         return visitor_id, client.get(f"/visitors/{visitor_id}").json()["visitor"]
 

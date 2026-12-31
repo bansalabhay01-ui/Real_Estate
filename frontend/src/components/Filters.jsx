@@ -1,6 +1,6 @@
-const CITIES =["Pune", "Bengaluru", "Hyderabad", "Mumbai", "Noida"];
-const BEDROOMS = [1, 2, 3, 4];
-const BUDGETS = [
+export const CITIES = ["Pune", "Bengaluru", "Hyderabad", "Mumbai", "Noida"];
+export const BEDROOMS = [1, 2, 3, 4];
+export const BUDGETS = [
   [7_500_000, "Under ₹75 L"],
   [10_000_000, "Under ₹1 Cr"],
   [15_000_000, "Under ₹1.5 Cr"],

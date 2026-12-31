@@ -11,7 +11,7 @@ from ..realtime import hub
 from ..schemas import VisitIn, VisitOut, VisitRemoved, VisitUpdate
 from ..scoring.engine import publish, score_safely
 from ..tracking import VisitProblem, list_site_visits, remove_site_visit, request_visit, reserved_id, update_site_visit
-from ..utils import client_ip
+from ..utils import ENQUIRIES_PER_IP, TOO_MANY_ENQUIRIES, client_ip
 
 router = APIRouter(tags=["visits"])
 VisitId = Annotated[int, Path(ge=1, le=2**31 - 1)]
@@ -30,6 +30,8 @@ async def create_visit(payload: VisitIn, request: Request) -> VisitOut:
     if not sales:
         hidden = {"visitor_id": None} if reserved_id(payload.visitor_id) else {}
         payload = payload.model_copy(update={"source": "assistant", **hidden})
+        if payload.phone and not ENQUIRIES_PER_IP.allow(client_ip(request) or "unknown"):  # new contact details become an enquiry
+            raise HTTPException(status_code=429, detail=TOO_MANY_ENQUIRIES)
     try:
         visit, lead = await run_in_threadpool(request_visit, payload, client_ip(request), request.headers.get("user-agent"))
     except VisitProblem as problem:

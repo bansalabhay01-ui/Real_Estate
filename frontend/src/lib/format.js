@@ -1,3 +1,20 @@
+// Can this number exist at all? Only the shape is checked, so a typo is caught before the buyer leaves. Numbers that look
+// fake but could exist still go through: the server labels them, and bots get no hint.
+export function isPossiblePhone(raw) {
+  const text = raw.trim();
+  if (!/^[+\d][\d\s().-]*$/.test(text)) return false;
+  let digits = text.replace(/\D/g, "");
+  const abroad = (text.startsWith("+") && !digits.startsWith("91")) || (/^00[1-9]/.test(digits) && digits.length > 10);
+  if (abroad) {
+    digits = digits.replace(/^00/, "");
+    return digits.length >= 8 && digits.length <= 15 && !/^(\d)\1+$/.test(digits);
+  }
+  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  if (digits.length > 10) return !text.startsWith("+") && digits.length <= 15; // probably from abroad, typed without the +
+  return /^[6-9]\d{9}$/.test(digits);
+}
+
 const LAKH = 100_000;
 const CRORE = 10_000_000;
 

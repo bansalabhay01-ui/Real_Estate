@@ -1,5 +1,6 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { sendLead, verifyPhone } from "../lib/api";
+import { isPossiblePhone } from "../lib/format";
 import { track } from "../lib/leadops";
 import { IconCheck } from "./icons";
 
@@ -13,6 +14,15 @@ function Field({ label, children }) {
       {children}
     </label>
   );
+}
+
+const BAD_PHONE = "Check the number: an Indian mobile has 10 digits and starts with 6 to 9. For a number abroad, start with +.";
+
+// What to tell the buyer when an enquiry doesn't go through.
+function failure(error) {
+  if (!error.status) return "The enquiry didn't go through. Check your connection and send it again.";
+  if (error.status === 422 || error.status === 429) return error.message; // the server says what to change
+  return "Something went wrong on our side, so the enquiry wasn't saved. Try again in a minute.";
 }
 
 // The phone check after an enquiry. It is mocked for the demo: no SMS goes out, so the code is shown on screen.
@@ -94,7 +104,22 @@ export default function EnquiryForm({ listing }) {
   const [status, setStatus] = useState("idle"); // idle | sending | sent | error
   const [accepted, setAccepted] = useState(null); // the API's answer: the enquiry's ID and its phone check
   const startedAt = useRef(null); // first touch of the form, for the fill-time signal
+  const [problem, setProblem] = useState("");
+  const [badPhone, setBadPhone] = useState(false);
+  const phoneRef = useRef(null);
+  const cardRef = useRef(null);
   const headingId = useId();
+
+  // The assistant's floating button makes room while this card is at the bottom of the screen, where the button sits.
+  useEffect(() => {
+    const tell = (inTheWay) => window.dispatchEvent(new CustomEvent("leadops:form-in-view", { detail: inTheWay }));
+    const watcher = new IntersectionObserver(([entry]) => tell(entry.isIntersecting), { rootMargin: "-85% 0px 0px 0px" });
+    watcher.observe(cardRef.current);
+    return () => {
+      watcher.disconnect();
+      tell(false);
+    };
+  }, [status === "sent"]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = (key) => (event) => {
     startedAt.current ??= Date.now();
@@ -104,6 +129,12 @@ export default function EnquiryForm({ listing }) {
 
   async function submit(event) {
     event.preventDefault();
+    if (!isPossiblePhone(fields.phone)) {
+      setBadPhone(true);
+      phoneRef.current?.focus();
+      return;
+    }
+    setBadPhone(false);
     setStatus("sending");
     try {
       const answer = await sendLead({
@@ -121,14 +152,15 @@ export default function EnquiryForm({ listing }) {
       track("enquiry_submitted", { listing_id: listing.id });
       setAccepted(answer);
       setStatus("sent");
-    } catch {
+    } catch (error) {
+      setProblem(failure(error));
       setStatus("error");
     }
   }
 
   if (status === "sent") {
     return (
-      <section aria-live="polite" className="rounded-[22px] border border-line bg-white p-6">
+      <section ref={cardRef} aria-live="polite" className="rounded-[22px] border border-line bg-white p-6">
         <p className="flex items-center gap-2 text-xl font-medium tracking-[-0.02em]">
           <IconCheck className="size-5 text-ok" />
           Enquiry sent
@@ -142,7 +174,7 @@ export default function EnquiryForm({ listing }) {
   }
 
   return (
-    <section id="enquiry" aria-labelledby={headingId} className="scroll-mt-24 rounded-[22px] border border-line bg-white p-6">
+    <section ref={cardRef} id="enquiry" aria-labelledby={headingId} className="scroll-mt-24 rounded-[22px] border border-line bg-white p-6">
       <h2 id={headingId} className="text-xl font-medium tracking-[-0.02em]">
         Talk to the sales team
       </h2>
@@ -154,17 +186,24 @@ export default function EnquiryForm({ listing }) {
         </Field>
         <Field label="Mobile number">
           <input
+            ref={phoneRef}
             required
             type="tel"
             inputMode="tel"
             autoComplete="tel"
-            pattern="[0-9+ \-]{10,15}"
-            title="A 10-digit mobile number"
+            maxLength={24}
+            aria-invalid={badPhone}
+            aria-describedby={badPhone ? `${headingId}-phone` : undefined}
             value={fields.phone}
             onChange={update("phone")}
             className={inputClass}
           />
         </Field>
+        {badPhone && (
+          <p id={`${headingId}-phone`} role="alert" className="-mt-1 text-sm font-medium text-alert">
+            {BAD_PHONE}
+          </p>
+        )}
         <Field label="Email (optional)">
           <input type="email" autoComplete="email" value={fields.email} onChange={update("email")} className={inputClass} />
         </Field>
@@ -187,7 +226,7 @@ export default function EnquiryForm({ listing }) {
 
         {status === "error" && (
           <p role="alert" className="text-sm font-medium text-alert">
-            The enquiry didn&apos;t go through. Check your connection and send it again.
+            {problem}
           </p>
         )}
         <button

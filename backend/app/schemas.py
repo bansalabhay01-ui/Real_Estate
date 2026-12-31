@@ -615,10 +615,11 @@ class ChatIn(BaseModel):
 
 
 class EmiOut(BaseModel):
-    """An EMI the assistant worked out, with the EMI calculator's formula."""
+    """An EMI the assistant worked out, with the EMI calculator's formula. listing_id and project are null when the visitor gave
+    an amount of their own ("EMI for 80 lakh") instead of asking about a home."""
 
-    listing_id: str
-    project: str
+    listing_id: str | None = None
+    project: str | None = None
     price_inr: int
     down_payment_pct: float
     loan_inr: int

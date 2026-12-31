@@ -86,12 +86,16 @@ def find_listings(criteria: dict, message: str, limit: int = 3) -> SearchResult:
 
     filters = {"city": city, "locality": locality, "bhk": bhk, "min_price": budget_min, "max_price": budget_max}
     relaxed: list[str] = []
+    any_price = False
     matches = filter_listings(**filters)
     for name, change in steps:
         if matches:
             break
         filters.update(change)
+        any_price = name == "budget" and change["max_price"] is None and change["min_price"] is None
         if name not in relaxed:
             relaxed.append(name)
         matches = filter_listings(**filters)
-    return SearchResult(_rank(matches, keywords, budget_max)[:limit], relaxed)
+    if any_price:  # nothing near the budget: the closest prices come first, whatever words match (no ₹2.9 Cr villa for ₹50 L)
+        keywords = set()
+    return SearchResult(_rank(matches, keywords, budget_max or budget_min)[:limit], relaxed)

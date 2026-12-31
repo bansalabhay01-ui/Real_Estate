@@ -70,6 +70,9 @@ TEXT = {
         "closest": "I couldn't find an exact match{criteria}, so here are the closest options (I loosened the {relaxed}):",
         "nothing": "I couldn't find a home{criteria} yet.",
         "hello": "Hi! I can help you find a home in Pune, Bengaluru, Hyderabad, Mumbai or Noida.",
+        "no_city": "We don't have homes in {place} yet. Our homes are in Pune, Bengaluru, Hyderabad, Mumbai and Noida: shall I look in one of those?",
+        "welcome": "You're welcome! If you'd like to see a home, tell me which day suits you and I'll set up the visit.",
+        "emi_loan": "For a loan of {loan} at {rate}% over {years} years, the EMI comes to about {emi} a month. It's an estimate; your bank decides the final EMI.",
         "offer_visit": "Would you like a site visit? Tell me which day suits you and I'll set it up.",
         "emi": "For {project} at {price}: with {down}% down, the loan is {loan}. At {rate}% over {years} years, the EMI comes to about {emi} a month. It's an estimate; your bank decides the final EMI.",
         "brochure": "From the {project} brochure ({section}): {text}",
@@ -89,6 +92,9 @@ TEXT = {
         "closest": "Bilkul waisa ghar nahi mila{criteria}, ye sabse kareeb options hain:",
         "nothing": "Abhi aisa koi ghar nahi mila{criteria}.",
         "hello": "Namaste! Main Pune, Bengaluru, Hyderabad, Mumbai ya Noida mein ghar dhoondhne mein aapki madad kar sakta hoon.",
+        "no_city": "{place} mein abhi hamare ghar nahi hain. Hamare ghar Pune, Bengaluru, Hyderabad, Mumbai aur Noida mein hain: inmein se kisi city mein dekhoon?",
+        "welcome": "Aapka swagat hai! Koi ghar dekhna ho to din bataiye, main site visit set kar doonga.",
+        "emi_loan": "{loan} ke loan par, {rate}% par {years} saal ke liye EMI lagbhag {emi} mahina aayegi. Ye estimate hai; final EMI bank tay karega.",
         "offer_visit": "Kya aap site visit karna chahenge? Bataiye kaunsa din theek rahega.",
         "emi": "{project} ({price}) ke liye: {down}% down payment par loan {loan} hoga. {rate}% par {years} saal ke liye EMI lagbhag {emi} mahina aayegi. Ye estimate hai; final EMI bank tay karega.",
         "brochure": "{project} ki brochure ke hisaab se ({section}): {text}",
@@ -108,6 +114,9 @@ TEXT = {
         "closest": "बिल्कुल वैसा घर नहीं मिला{criteria}, ये सबसे करीबी विकल्प हैं:",
         "nothing": "अभी ऐसा कोई घर नहीं मिला{criteria}।",
         "hello": "नमस्ते! मैं पुणे, बेंगलुरु, हैदराबाद, मुंबई या नोएडा में घर ढूंढने में आपकी मदद कर सकता हूं।",
+        "no_city": "{place} में अभी हमारे घर नहीं हैं। हमारे घर पुणे, बेंगलुरु, हैदराबाद, मुंबई और नोएडा में हैं: क्या इनमें से किसी शहर में देखूं?",
+        "welcome": "आपका स्वागत है! कोई घर देखना हो तो दिन बताइए, मैं साइट विज़िट तय कर दूंगा।",
+        "emi_loan": "{loan} के लोन पर, {rate}% पर {years} साल के लिए EMI लगभग {emi} महीना आएगी। यह अनुमान है; अंतिम EMI बैंक तय करेगा।",
         "offer_visit": "क्या आप साइट विज़िट करना चाहेंगे? बताइए कौन सा दिन ठीक रहेगा।",
         "emi": "{project} ({price}) के लिए: {down}% डाउन पेमेंट पर लोन {loan} होगा। {rate}% पर {years} साल के लिए EMI लगभग {emi} महीना आएगी। यह अनुमान है; अंतिम EMI बैंक तय करेगा।",
         "brochure": "{project} की ब्रोशर के अनुसार ({section}): {text}",
@@ -127,6 +136,9 @@ TEXT = {
         "closest": "अगदी तसे घर मिळाले नाही{criteria}, ही सर्वात जवळची घरे आहेत:",
         "nothing": "सध्या असे घर मिळाले नाही{criteria}.",
         "hello": "नमस्कार! पुणे, बेंगळुरू, हैदराबाद, मुंबई किंवा नोएडामध्ये घर शोधायला मी तुम्हाला मदत करू शकतो.",
+        "no_city": "{place} मध्ये सध्या आमची घरे नाहीत. आमची घरे पुणे, बेंगळुरू, हैदराबाद, मुंबई आणि नोएडामध्ये आहेत: यापैकी एखाद्या शहरात पाहू का?",
+        "welcome": "तुमचे स्वागत आहे! एखादे घर पाहायचे असल्यास दिवस सांगा, मी साइट व्हिजिट ठरवतो.",
+        "emi_loan": "{loan} कर्जावर, {rate}% दराने {years} वर्षांसाठी EMI सुमारे {emi} दरमहा येईल. हा अंदाज आहे; अंतिम EMI बँक ठरवेल.",
         "offer_visit": "तुम्हाला साइट व्हिजिट करायची आहे का? कोणता दिवस सोयीचा आहे ते सांगा.",
         "emi": "{project} ({price}) साठी: {down}% डाउन पेमेंटवर कर्ज {loan} होईल. {rate}% दराने {years} वर्षांसाठी EMI सुमारे {emi} दरमहा येईल. हा अंदाज आहे; अंतिम EMI बँक ठरवेल.",
         "brochure": "{project} च्या माहितीपत्रकानुसार ({section}): {text}",
@@ -321,6 +333,8 @@ def _short(text: str, limit: int = 340) -> str:
 
 
 def emi_sentence(language: str, emi: EmiOut) -> str:
+    if emi.project is None:  # an amount of their own, not one of our homes
+        return say(language, "emi_loan", loan=format_price(emi.loan_inr), rate=f"{emi.rate_pct:g}", years=emi.years, emi=format_rupees(emi.emi_inr))
     down = f"{emi.down_payment_pct:g}"
     return say(language, "emi", project=emi.project, price=format_price(emi.price_inr), down=down, loan=format_price(emi.loan_inr),
                rate=f"{emi.rate_pct:g}", years=emi.years, emi=format_rupees(emi.emi_inr))  # fmt: skip
@@ -333,8 +347,13 @@ def visit_confirmation(language: str | None, visit: VisitOut) -> str:
 
 
 def template_turn(goal: str, language: str, *, profile: dict, result: SearchResult, current: Listing | None, home: Listing | None,
-                  emi: EmiOut | None, passages: list[Passage], action: ChatAction | None) -> str:
+                  emi: EmiOut | None, passages: list[Passage], action: ChatAction | None, no_homes_in: str | None = None,
+                  thanks: bool = False) -> str:
     """The reply for this turn when there's no LLM: what the tool found, or the usual homes and next question."""
+    if thanks:
+        return say(language, "welcome")
+    if no_homes_in:
+        return say(language, "no_city", place=no_homes_in)
     if goal == "emi":
         return emi_sentence(language, emi) if emi else say(language, "which_home")
     if goal == "brochure":

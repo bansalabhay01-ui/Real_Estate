@@ -83,6 +83,11 @@ class RateLimit:
             self._hits.clear()
 
 
+# Enquiries from one address, by the form or with a site visit. Several buyers can share an office, college or mobile network.
+ENQUIRIES_PER_IP = RateLimit(10, 60)
+TOO_MANY_ENQUIRIES = "Too many enquiries at once. Wait a minute, then try again."
+
+
 _TABLET = re.compile(r"iPad|Tablet|Android(?!.*Mobile)", re.IGNORECASE)
 _MOBILE = re.compile(r"Mobi|iPhone|Android", re.IGNORECASE)
 _AUTOMATION = re.compile(

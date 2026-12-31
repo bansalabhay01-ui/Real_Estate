@@ -2,6 +2,11 @@
 
 import json
 import uuid
+from datetime import timedelta
+
+import pytest
+
+from app.utils import today_ist
 
 
 def new_ids() -> tuple[str, str]:
@@ -134,8 +139,30 @@ def test_a_flood_of_chat_messages_is_turned_away(client):
     assert client.post("/chat", json={"message": "3BHK in Pune"}, headers={"CF-Connecting-IP": "203.0.113.51"}).status_code == 200
 
 
+def test_a_flood_of_enquiries_is_turned_away(client, visitor):
+    def enquiry(ip, path="/leads", **more):
+        body = {"name": "Asha Rao", "phone": "9822012345", "consent": True, **more}
+        return visitor.post(path, json=body, headers={"CF-Connecting-IP": ip}).status_code
+
+    assert [enquiry("203.0.113.60") for _ in range(10)] == [201] * 10
+    before = client.get("/stats").json()["leads"]
+    assert enquiry("203.0.113.60") == 429
+    day = (today_ist() + timedelta(days=2)).isoformat()
+    assert enquiry("203.0.113.60", "/visits", listing_id="PUN-002", day=day, slot="morning") == 429  # a visit is an enquiry too
+    assert client.get("/stats").json()["leads"] == before
+    assert enquiry("203.0.113.61") == 201
+
+
+@pytest.mark.parametrize("answer", [{}, {"consent": False}])
+def test_an_enquiry_without_consent_is_not_saved(client, visitor, answer):
+    visitor_id, _ = new_ids()
+    refused = visitor.post("/leads", json={"visitor_id": visitor_id, "name": "Asha Rao", "phone": "9822012345", **answer})
+    assert refused.status_code == 422 and "agree" in refused.json()["detail"]
+    assert client.get(f"/visitors/{visitor_id}").status_code == 404
+
+
 def test_lead_without_the_sdk_gets_its_own_visitor(client):
-    response = client.post("/leads", json={"name": "Bot", "phone": "9999999999"})
+    response = client.post("/leads", json={"name": "Bot", "phone": "9999999999", "consent": True})
     lead = client.get(f"/leads/{response.json()['lead_id']}").json()
     assert lead["visitor_id"].startswith("nosdk-")
     visitor = client.get(f"/visitors/{lead['visitor_id']}").json()["visitor"]
@@ -192,7 +219,7 @@ def test_stats_count_visitors_and_leads(client):
     before = client.get("/stats").json()
     visitor_id, session_id = new_ids()
     send_events(client, visitor_id, session_id, [{"type": "page_view", "path": "/"}])
-    client.post("/leads", json={"visitor_id": visitor_id, "name": "Ravi", "phone": "9876501234"})
+    client.post("/leads", json={"visitor_id": visitor_id, "name": "Ravi", "phone": "9876501234", "consent": True})
     after = client.get("/stats").json()
     assert after["visitors"] == before["visitors"] + 1
     assert after["leads"] == before["leads"] + 1

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { openChat } from "../components/ChatWidget";
-import Filters from "../components/Filters";
+import Filters, { BEDROOMS, BUDGETS, CITIES } from "../components/Filters";
 import FloorPlan from "../components/FloorPlan";
 import ListingCard from "../components/ListingCard";
 import { Button, Eyebrow, Rule } from "../components/ui";
@@ -12,6 +12,16 @@ import { track } from "../lib/leadops";
 
 const FEATURED_ID = "PUN-002";
 const NO_FILTERS = { city: "", bhk: 0, maxPrice: 0 };
+
+// The filters live in the address (?city=Pune&bhk=3&max=10000000), so Back, a reload and a shared link all keep them.
+function filtersFrom(params) {
+  const [city, bhk, maxPrice] = [params.get("city"), Number(params.get("bhk")), Number(params.get("max"))];
+  return {
+    city: CITIES.includes(city) ? city : "",
+    bhk: BEDROOMS.includes(bhk) ? bhk : 0,
+    maxPrice: BUDGETS.some(([value]) => value === maxPrice) ? maxPrice : 0,
+  };
+}
 
 function Hero({ featured }) {
   return (
@@ -65,7 +75,8 @@ function Hero({ featured }) {
 export default function Home() {
   const [listings, setListings] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const [params, setParams] = useSearchParams();
+  const filters = useMemo(() => filtersFrom(params), [params]);
   const filtersTouched = useRef(false);
 
   useEffect(() => {
@@ -99,7 +110,17 @@ export default function Home() {
 
   const changeFilters = (next) => {
     filtersTouched.current = true;
-    setFilters(next);
+    setParams(
+      (current) => {
+        const changed = new URLSearchParams(current); // keeps anything else in the address, such as a tester link
+        for (const [key, value] of [["city", next.city], ["bhk", next.bhk], ["max", next.maxPrice]]) {
+          if (value) changed.set(key, value);
+          else changed.delete(key);
+        }
+        return changed;
+      },
+      { replace: true, preventScrollReset: true },
+    );
   };
 
   return (
@@ -152,7 +173,7 @@ export default function Home() {
           <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {visible.map((listing) => (
               <li key={listing.id} className="flex">
-                <ListingCard listing={listing} />
+                <ListingCard listing={listing} filters={params.size ? `?${params}` : ""} />
               </li>
             ))}
           </ul>

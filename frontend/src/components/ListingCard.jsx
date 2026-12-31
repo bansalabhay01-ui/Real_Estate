@@ -3,10 +3,11 @@ import { formatArea, formatPrice } from "../lib/format";
 import FloorPlan from "./FloorPlan";
 import StatusBadge from "./StatusBadge";
 
-export default function ListingCard({ listing }) {
+export default function ListingCard({ listing, filters = "" }) {
   return (
     <Link
       to={`/property/${listing.id}`}
+      state={{ filters }}
       data-lo-track="listing_card"
       className="group flex w-full flex-col rounded-[22px] border border-line bg-white p-2 transition-colors hover:border-blueprint/50"
     >
